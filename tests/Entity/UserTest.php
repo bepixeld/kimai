@@ -17,6 +17,7 @@ use App\Entity\UserPreference;
 use App\Export\Spreadsheet\ColumnDefinition;
 use App\Export\Spreadsheet\Extractor\AnnotationExtractor;
 use App\Tests\Security\TestUserEntity;
+use App\WorkingTime\Mode\WorkingTimeModeDay;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\User\EquatableInterface;
@@ -32,7 +33,7 @@ class UserTest extends TestCase
         $user = new User();
         self::assertInstanceOf(EquatableInterface::class, $user);
         self::assertInstanceOf(UserInterface::class, $user);
-        $this->assertInstanceOf(ArrayCollection::class, $user->getPreferences());
+        self::assertInstanceOf(ArrayCollection::class, $user->getPreferences());
         self::assertNull($user->getTitle());
         self::assertNull($user->getAvatar());
         self::assertNull($user->getAlias());
@@ -40,7 +41,6 @@ class UserTest extends TestCase
         self::assertNull($user->getAccountNumber());
         self::assertNull($user->getApiToken());
         self::assertNull($user->getPlainApiToken());
-        self::assertNull($user->getPasswordRequestedAt());
         self::assertFalse($user->hasTotpSecret());
         self::assertNull($user->getTotpSecret());
         self::assertEquals(User::DEFAULT_LANGUAGE, $user->getLanguage());
@@ -49,9 +49,11 @@ class UserTest extends TestCase
         self::assertFalse($user->canSeeAllData());
         self::assertFalse($user->isExportDecimal());
         self::assertFalse($user->isSystemAccount());
+        self::assertFalse($user->isPasswordRequestNonExpired(3599));
 
         $user->setUserIdentifier('foo');
         self::assertEquals('foo', $user->getUserIdentifier());
+        self::assertEquals('foo', $user->getIdentifier());
         self::assertEquals('foo', $user->getDisplayName());
         $user->setAlias('BAR');
         self::assertEquals('BAR', $user->getDisplayName());
@@ -74,13 +76,6 @@ class UserTest extends TestCase
         $user->setAccountNumber('A-058375');
         self::assertEquals('A-058375', $user->getAccountNumber());
 
-        self::assertEquals(0, $user->getWorkHoursMonday());
-        self::assertEquals(0, $user->getWorkHoursTuesday());
-        self::assertEquals(0, $user->getWorkHoursWednesday());
-        self::assertEquals(0, $user->getWorkHoursThursday());
-        self::assertEquals(0, $user->getWorkHoursFriday());
-        self::assertEquals(0, $user->getWorkHoursSaturday());
-        self::assertEquals(0, $user->getWorkHoursSunday());
         self::assertEquals(0, $user->getHolidaysPerYear());
         self::assertFalse($user->hasWorkHourConfiguration());
         self::assertNull($user->getPublicHolidayGroup());
@@ -88,9 +83,23 @@ class UserTest extends TestCase
         self::assertNull($user->getSupervisor());
     }
 
+    /**
+     * @deprecated
+     * @group legacy
+     */
     public function testWorkContract(): void
     {
         $user = new User();
+        self::assertFalse($user->hasContractSettings());
+
+        self::assertEquals(0, $user->getWorkHoursMonday());
+        self::assertEquals(0, $user->getWorkHoursTuesday());
+        self::assertEquals(0, $user->getWorkHoursWednesday());
+        self::assertEquals(0, $user->getWorkHoursThursday());
+        self::assertEquals(0, $user->getWorkHoursFriday());
+        self::assertEquals(0, $user->getWorkHoursSaturday());
+        self::assertEquals(0, $user->getWorkHoursSunday());
+        self::assertFalse($user->hasWorkHourConfiguration());
 
         $monday = new \DateTime('2023-05-08 12:00:00', new \DateTimeZone('Europe/Berlin'));
         $tuesday = new \DateTime('2023-05-09 12:00:00', new \DateTimeZone('Europe/Berlin'));
@@ -108,6 +117,8 @@ class UserTest extends TestCase
         self::assertFalse($user->isWorkDay($saturday));
         self::assertFalse($user->isWorkDay($sunday));
 
+        $user->setWorkContractMode(WorkingTimeModeDay::ID);
+
         $user->setWorkHoursMonday(7200);
         self::assertTrue($user->hasWorkHourConfiguration());
         $user->setWorkHoursTuesday(7300);
@@ -118,6 +129,7 @@ class UserTest extends TestCase
         $user->setWorkHoursSunday(7800);
         $user->setHolidaysPerYear(10.7);
         self::assertTrue($user->hasWorkHourConfiguration());
+        self::assertTrue($user->hasContractSettings());
 
         self::assertEquals(7200, $user->getWorkHoursMonday());
         self::assertEquals(7300, $user->getWorkHoursTuesday());
@@ -149,6 +161,16 @@ class UserTest extends TestCase
 
         $user->setPublicHolidayGroup('DE-NRW');
         self::assertEquals('DE-NRW', $user->getPublicHolidayGroup());
+
+        self::assertNull($user->getWorkStartingDay());
+        $workStart = new \DateTimeImmutable('2018-07-23');
+        $user->setWorkStartingDay($workStart);
+        self::assertEquals($workStart, $user->getWorkStartingDay());
+
+        self::assertNull($user->getLastWorkingDay());
+        $workStart = new \DateTimeImmutable('2021-02-13');
+        $user->setLastWorkingDay($workStart);
+        self::assertEquals($workStart, $user->getLastWorkingDay());
     }
 
     public function testColor(): void
@@ -218,20 +240,6 @@ class UserTest extends TestCase
         self::assertEquals($date, $user->getRegisteredAt());
     }
 
-    public function testPasswordRequestedAt(): void
-    {
-        $date = new \DateTimeImmutable('-60 minutes');
-        $sut = new User();
-        self::assertFalse($sut->isPasswordRequestNonExpired(3599));
-
-        self::assertNull($sut->getPasswordRequestedAt());
-        $sut->setPasswordRequestedAt($date);
-        self::assertEquals($date, $sut->getPasswordRequestedAt());
-        self::assertFalse($sut->isPasswordRequestNonExpired(3599));
-        // 10 seconds just to make sure it doesn't expire by accident
-        self::assertTrue($sut->isPasswordRequestNonExpired(3610));
-    }
-
     public function testPreferences(): void
     {
         $user = new User();
@@ -253,6 +261,21 @@ class UserTest extends TestCase
 
         $user->setPreferenceValue('export_decimal', true);
         self::assertTrue($user->isExportDecimal());
+
+        $prefs = $user->getPreferences();
+        self::assertCount(3, $prefs);
+
+        self::assertInstanceOf(UserPreference::class, $prefs[0]);
+        self::assertEquals('test', $prefs[0]->getName());
+
+        self::assertInstanceOf(UserPreference::class, $prefs[1]);
+        self::assertEquals('test2', $prefs[1]->getName());
+
+        self::assertInstanceOf(UserPreference::class, $prefs[2]);
+        self::assertEquals('export_decimal', $prefs[2]->getName());
+
+        $user->setPreferences(new ArrayCollection([]));
+        self::assertCount(0, $user->getPreferences());
     }
 
     public function testDisplayName(): void
@@ -336,6 +359,12 @@ class UserTest extends TestCase
         $team2->addTeamLead($sut);
         self::assertTrue($sut->isTeamleadOf($team2));
         self::assertTrue($sut->isInTeam($team2));
+
+        self::assertTrue($sut->isTeamleadOf($team2));
+        $user2 = new User();
+        self::assertFalse($sut->isTeamleadOfUser($user2));
+        $team2->addUser($user2);
+        self::assertTrue($sut->isTeamleadOfUser($user2));
 
         self::assertCount(2, $sut->getTeams());
         $sut->removeMembership(new TeamMember());
@@ -511,6 +540,14 @@ class UserTest extends TestCase
         $sut2->setUserIdentifier('12345678');
         self::assertTrue($sut->isEqualTo($sut2));
         self::assertTrue($sut2->isEqualTo($sut));
+
+        self::assertFalse($sut->isEnabled());
+        $sut->setEnabled(true);
+        self::assertFalse($sut->isEqualTo($sut2));
+        self::assertFalse($sut2->isEqualTo($sut));
+        $sut2->setEnabled(true);
+        self::assertTrue($sut->isEqualTo($sut2));
+        self::assertTrue($sut2->isEqualTo($sut));
     }
 
     public function testSerialize(): void
@@ -620,5 +657,22 @@ class UserTest extends TestCase
         self::assertTrue($user->hasSupervisor());
         self::assertNotNull($user->getSupervisor());
         self::assertSame($supervisor, $user->getSupervisor());
+    }
+
+    public function testLastLogin(): void
+    {
+        $dateTime = new \DateTime('now', new \DateTimeZone('UTC'));
+
+        $user = new User();
+        $user->setTimezone('Europe/Berlin');
+
+        $lastLogin = $user->getLastLogin();
+        self::assertNull($lastLogin);
+        $user->setLastLogin($dateTime);
+
+        $lastLogin = $user->getLastLogin();
+        self::assertNotNull($lastLogin);
+        self::assertInstanceOf(\DateTime::class, $lastLogin);
+        self::assertEquals('Europe/Berlin', $lastLogin->getTimezone()->getName());
     }
 }

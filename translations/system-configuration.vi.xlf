@@ -2,10 +2,6 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file source-language="en" target-language="vi" datatype="plaintext" original="system-configuration.en.xlf">
     <body>
-      <trans-unit id="lt2Y2LO" resname="timesheet">
-        <source>Time tracking</source>
-        <target>Bảng chấm công</target>
-      </trans-unit>
       <trans-unit id="PLggHn." resname="theme">
         <source>theme</source>
         <target>Chủ đề</target>
@@ -130,21 +126,21 @@
         <source>Sunday</source>
         <target>Chủ nhật</target>
       </trans-unit>
-      <trans-unit id="jmsE4EY" resname="Ceil">
+      <trans-unit id="jmsE4EY" resname="Ceil" xml:space="preserve">
         <source>Ceil</source>
-        <target>Ceil: bắt đầu, kết thúc và thời lượng sẽ được làm tròn lên</target>
+        <target state="needs-translation">Ceil: bắt đầu, kết thúc và thời lượng sẽ được làm tròn lên</target>
       </trans-unit>
-      <trans-unit id="Y_qmsDz" resname="Closest">
+      <trans-unit id="Y_qmsDz" resname="Closest" xml:space="preserve">
         <source>Closest</source>
-        <target>Gần nhất: làm tròn toán học đến giá trị gần nhất</target>
+        <target state="needs-translation">Gần nhất: làm tròn toán học đến giá trị gần nhất</target>
       </trans-unit>
-      <trans-unit id="IbERy.5" resname="Default">
+      <trans-unit id="IbERy.5" resname="Default" xml:space="preserve">
         <source>Default</source>
-        <target>Tiêu chuẩn: bắt đầu sẽ được làm tròn xuống, kết thúc và thời gian lên</target>
+        <target state="needs-translation">Tiêu chuẩn: bắt đầu sẽ được làm tròn xuống, kết thúc và thời gian lên</target>
       </trans-unit>
-      <trans-unit id="0mjJxEk" resname="Floor">
+      <trans-unit id="0mjJxEk" resname="Floor" xml:space="preserve">
         <source>Floor</source>
-        <target>Tầng: bắt đầu, kết thúc và thời lượng sẽ được làm tròn xuống</target>
+        <target state="needs-translation">Tầng: bắt đầu, kết thúc và thời lượng sẽ được làm tròn xuống</target>
       </trans-unit>
       <trans-unit id="_0OBfZf" resname="timesheet.default_begin">
         <source>timesheet.default_begin</source>
@@ -281,6 +277,38 @@
       <trans-unit id="9efN4Oc" resname="calendar.dragdrop_data">
         <source>Copies data when adding via drag and drop</source>
         <target state="translated">Sao chép dữ liệu khi thêm bằng cách kéo và thả</target>
+      </trans-unit>
+      <trans-unit id="LmOfuE5" resname="customer.number_format" xml:space="preserve">
+        <source>customer.number_format</source>
+        <target state="translated">Định dạng mã số khách hàng</target>
+      </trans-unit>
+      <trans-unit id="IZY5kqL" resname="allowed_replacer" xml:space="preserve">
+        <source>allowed_replacer</source>
+        <target state="translated">Thay thế cho phép: %replacer%</target>
+      </trans-unit>
+      <trans-unit id="pBxkAF_" resname="copy_teams_on_create" approved="no" xml:space="preserve">
+        <source>copy_teams_on_create</source>
+        <target state="translated">Sang qua tên nhóm của người dùng đang đăng nhập khi tạo dữ liệu mới</target>
+      </trans-unit>
+      <trans-unit id="1cAQPNS" resname="customer.allow_duplicate_number" xml:space="preserve">
+        <source>customer.allow_duplicate_number</source>
+        <target state="translated">Cho phép trùng số tài khoản</target>
+      </trans-unit>
+      <trans-unit id="3xUU9V." resname="project.number_format" xml:space="preserve">
+        <source>project.number_format</source>
+        <target state="translated">Định dạng mã số dự án</target>
+      </trans-unit>
+      <trans-unit id="ifgrIHh" resname="activity.number_format" xml:space="preserve">
+        <source>activity.number_format</source>
+        <target state="translated">Định dạng mã số hoạt động</target>
+      </trans-unit>
+      <trans-unit id="jj1NmKW" resname="allow_duplicate_number" xml:space="preserve">
+        <source>allow_duplicate_number</source>
+        <target state="translated">Cho phép một số được dùng nhiều lần</target>
+      </trans-unit>
+      <trans-unit id="12sQGSo" resname="activity.allow_inline_create" xml:space="preserve">
+        <source>activity.allow_inline_create</source>
+        <target state="translated">Cho phép tạo hoạt động trong bảng theo dõi thời gian</target>
       </trans-unit>
     </body>
   </file>

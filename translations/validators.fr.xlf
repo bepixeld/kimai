@@ -6,9 +6,9 @@
         <source>This value is not a valid role.</source>
         <target>Cette valeur n'est pas un rôle valide.</target>
       </trans-unit>
-      <trans-unit id="CLHaByy" resname="End date must not be earlier then start date.">
-        <source>End date must not be earlier then start date.</source>
-        <target>La date de fin ne doit pas être antérieure à la date de début.</target>
+      <trans-unit id="CLHaByy" resname="End date must not be earlier then start date." xml:space="preserve">
+        <source>The end date must not be earlier than the start date.</source>
+        <target state="needs-translation">La date de fin ne doit pas être antérieure à la date de début.</target>
       </trans-unit>
       <trans-unit id="ePrqiLM" resname="The begin date cannot be in the future.">
         <source>The begin date cannot be in the future.</source>
@@ -118,9 +118,9 @@
         <source>An absence must have a date.</source>
         <target state="translated">Une absence doit avoir une date.</target>
       </trans-unit>
-      <trans-unit id="SZO4xjC" resname="An absence cannot be booked before your first working day.">
+      <trans-unit id="SZO4xjC" resname="An absence cannot be booked before your first working day." xml:space="preserve">
         <source>An absence cannot be booked before your first working day.</source>
-        <target state="translated">Une absence ne peut être programmée avant votre première journée de travail.</target>
+        <target state="needs-translation">Une absence ne peut être programmée avant votre première journée de travail.</target>
       </trans-unit>
       <trans-unit id="kSBiyaF" resname="This is a public holiday, booking not allowed.">
         <source>This is a public holiday, booking not allowed.</source>
@@ -149,6 +149,10 @@
       <trans-unit id="BztgSSP" resname="The period of absence must not extend beyond the turn of the year.">
         <source>The period of absence must not extend beyond the turn of the year.</source>
         <target state="translated">La période d'absence ne doit pas d'étendre au-delà du changement d'année.</target>
+      </trans-unit>
+      <trans-unit id="fvxWW3V" resname="The CSRF token is invalid. Please try to resubmit the form." xml:space="preserve">
+        <source>The CSRF token is invalid. Please try to resubmit the form.</source>
+        <target state="translated">Essayez de soumettre à nouveau le formulaire. Si le problème persiste, actualisez la page via le navigateur.</target>
       </trans-unit>
     </body>
   </file>

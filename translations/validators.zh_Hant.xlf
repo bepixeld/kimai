@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-  <file source-language="en" target-language="zh-Hant" datatype="plaintext" original="messages.en.xlf">
+  <file source-language="en" target-language="zh-Hant" datatype="plaintext" original="validators.en.xlf">
     <body>
     </body>
   </file>
@@ -22,9 +22,9 @@
         <source>An absence must have a date.</source>
         <target state="final">缺勤必須指定日期。</target>
       </trans-unit>
-      <trans-unit id="SZO4xjC" resname="An absence cannot be booked before your first working day." xml:space="preserve" approved="yes">
+      <trans-unit id="SZO4xjC" resname="An absence cannot be booked before your first working day." xml:space="preserve" approved="no">
         <source>An absence cannot be booked before your first working day.</source>
-        <target state="final">不能在您的第一個工作日之前預定缺勤時間。</target>
+        <target state="needs-translation">不能在您的第一個工作日之前預定缺勤時間。</target>
       </trans-unit>
       <trans-unit id="IN37g5N" resname="Not enough holidays left." xml:space="preserve" approved="yes">
         <source>Not enough holidays left.</source>
@@ -32,7 +32,7 @@
       </trans-unit>
       <trans-unit id="kSBiyaF" resname="This is a public holiday, booking not allowed." xml:space="preserve" approved="yes">
         <source>This is a public holiday, booking not allowed.</source>
-        <target state="final">此日期是法定假日，不允許預定。</target>
+        <target state="final">此日是法定假日，不允許排假。</target>
       </trans-unit>
       <trans-unit id="rmH78_V" resname="At least one team leader must be assigned to the team." xml:space="preserve" approved="yes">
         <source>At least one team leader must be assigned to the team.</source>
@@ -110,9 +110,9 @@
         <source>This e-mail address is already in use.</source>
         <target state="final">此電子郵件地址已被使用。</target>
       </trans-unit>
-      <trans-unit id="CLHaByy" resname="End date must not be earlier then start date." xml:space="preserve" approved="yes">
-        <source>End date must not be earlier then start date.</source>
-        <target state="final">結束日期不能早於開始日期。</target>
+      <trans-unit id="CLHaByy" resname="End date must not be earlier then start date." xml:space="preserve" approved="no">
+        <source>The end date must not be earlier than the start date.</source>
+        <target state="needs-translation">結束日期不能早於開始日期。</target>
       </trans-unit>
       <trans-unit id="Jz1y3yB" resname="Duration cannot be zero." xml:space="preserve" approved="yes">
         <source>Duration cannot be zero.</source>
@@ -136,11 +136,11 @@
       </trans-unit>
       <trans-unit id="7HYTefs" resname="Cannot stop running timesheet" xml:space="preserve" approved="yes">
         <source>Cannot stop running timesheet</source>
-        <target state="final">您有一條活動時間紀錄無法自動停止。</target>
+        <target state="final">您有一條進行中的時間紀錄無法自動停止。</target>
       </trans-unit>
       <trans-unit id="xp0lmgm" resname="The given code is not the correct TOTP token." xml:space="preserve" approved="yes">
         <source>The given code is not the correct TOTP token.</source>
-        <target state="final">此驗證碼不是有效的 TOTP token.</target>
+        <target state="final">此驗證碼不是有效的 TOTP token。</target>
       </trans-unit>
       <trans-unit id="6rO8GZ1" resname="Maximum duration of {{ value }} hours exceeded." xml:space="preserve" approved="yes">
         <source>Maximum duration of {{ value }} hours exceeded.</source>

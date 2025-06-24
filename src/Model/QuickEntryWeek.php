@@ -23,11 +23,11 @@ class QuickEntryWeek
      */
     private array $rows = [];
 
-    public function __construct(private \DateTime $startDate)
+    public function __construct(private readonly \DateTime $startDate)
     {
     }
 
-    public function addRow(?User $user = null, ?Project $project = null, ?Activity $activity = null): QuickEntryModel
+    public function addRow(User $user, ?Project $project = null, ?Activity $activity = null): QuickEntryModel
     {
         $model = $this->createRow($user, $project, $activity);
 
@@ -36,7 +36,7 @@ class QuickEntryWeek
         return $model;
     }
 
-    public function createRow(?User $user = null, ?Project $project = null, ?Activity $activity = null): QuickEntryModel
+    public function createRow(User $user, ?Project $project = null, ?Activity $activity = null): QuickEntryModel
     {
         return new QuickEntryModel($user, $project, $activity);
     }
@@ -79,7 +79,7 @@ class QuickEntryWeek
             $result = strcmp((string) $aName, (string) $bName);
         }
 
-        return  $result < 0 ? -1 : 1;
+        return $result < 0 ? -1 : 1;
     }
 
     /**

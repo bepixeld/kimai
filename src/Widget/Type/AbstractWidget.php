@@ -40,7 +40,7 @@ abstract class AbstractWidget implements WidgetInterface
 
     public function getWidth(): int
     {
-        return WidgetInterface::WIDTH_SMALL;
+        return WidgetInterface::WIDTH_HALF;
     }
 
     public function getPermissions(): array
@@ -130,6 +130,6 @@ abstract class AbstractWidget implements WidgetInterface
     {
         $name = (new \ReflectionClass($this))->getShortName();
 
-        return sprintf('widget/widget-%s.html.twig', strtolower($name));
+        return \sprintf('widget/widget-%s.html.twig', strtolower($name));
     }
 }

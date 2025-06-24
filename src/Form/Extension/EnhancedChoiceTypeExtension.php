@@ -26,11 +26,6 @@ final class EnhancedChoiceTypeExtension extends AbstractTypeExtension
         return [EntityType::class, ChoiceType::class];
     }
 
-    /**
-     * @param FormView $view
-     * @param FormInterface $form
-     * @param array $options
-     */
     public function buildView(FormView $view, FormInterface $form, array $options): void
     {
         if (isset($options['selectpicker']) && false === $options['selectpicker']) {
@@ -45,21 +40,25 @@ final class EnhancedChoiceTypeExtension extends AbstractTypeExtension
 
         $extendedOptions = ['class' => 'selectpicker'];
 
-        if ($options['multiple']) {
+        if (\array_key_exists('multiple', $options) && $options['multiple']) {
             $extendedOptions['size'] = 1;
         }
 
-        if (false !== $options['width']) {
+        if (\array_key_exists('width', $options) && false !== $options['width']) {
             $extendedOptions['data-width'] = $options['width'];
         }
 
-        if (false === $options['search']) {
+        if (\array_key_exists('search', $options) && false === $options['search']) {
             $extendedOptions['data-disable-search'] = 1;
+        }
+
+        if (\array_key_exists('order', $options) && true === $options['order']) {
+            $extendedOptions['data-order'] = 1;
         }
 
         // there is a very weird logic in vendor/symfony/twig-bridge/Resources/views/Form/form_div_layout.html.twig
         // in block "block choice_widget_collapsed" that resets "{% set required = false %}", so we fake it into the select
-        if (true === $options['required'] && (!\array_key_exists('size', $options['attr']) || $options['attr']['size'] <= 1)) {
+        if (true === $options['required'] && \is_array($options['attr']) && (!\array_key_exists('size', $options['attr']) || $options['attr']['size'] <= 1)) {
             $extendedOptions['required'] = 'required';
             $extendedOptions['placeholder'] = '';
         }
@@ -80,5 +79,9 @@ final class EnhancedChoiceTypeExtension extends AbstractTypeExtension
         $resolver->setDefined(['search']);
         $resolver->setAllowedTypes('search', 'boolean');
         $resolver->setDefault('search', true);
+
+        $resolver->setDefined(['order']);
+        $resolver->setAllowedTypes('order', 'boolean');
+        $resolver->setDefault('order', false);
     }
 }

@@ -14,12 +14,15 @@ use App\Entity\Invoice;
 use App\Entity\InvoiceMeta;
 use App\Entity\Team;
 use App\Entity\User;
-use App\Repository\Loader\InvoiceLoader;
-use App\Repository\Paginator\LoaderPaginator;
 use App\Repository\Paginator\PaginatorInterface;
+use App\Repository\Paginator\QueryPaginator;
 use App\Repository\Query\InvoiceArchiveQuery;
+use App\Repository\Search\SearchConfiguration;
+use App\Repository\Search\SearchHelper;
 use App\Utils\Pagination;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 
 /**
@@ -27,8 +30,6 @@ use Doctrine\ORM\QueryBuilder;
  */
 class InvoiceRepository extends EntityRepository
 {
-    use RepositorySearchTrait;
-
     public function saveInvoice(Invoice $invoice): void
     {
         $entityManager = $this->getEntityManager();
@@ -82,13 +83,14 @@ class InvoiceRepository extends EntityRepository
             ;
         }
 
+        /** @var array{'counter': int|numeric-string}|null $result */
         $result = $qb->getQuery()->getOneOrNullResult();
 
         if ($result === null) {
             return 0;
         }
 
-        return $result['counter'];
+        return (int) $result['counter'];
     }
 
     public function getCounterForDay(\DateTimeInterface $date, ?Customer $customer = null, ?User $user = null): int
@@ -136,7 +138,10 @@ class InvoiceRepository extends EntityRepository
         return $this->count([]);
     }
 
-    private function addPermissionCriteria(QueryBuilder $qb, ?User $user = null, array $teams = [])
+    /**
+     * @param array<Team> $teams
+     */
+    private function addPermissionCriteria(QueryBuilder $qb, ?User $user = null, array $teams = []): void
     {
         // make sure that all queries without a user see all projects
         if (null === $user && empty($teams)) {
@@ -230,31 +235,23 @@ class InvoiceRepository extends EntityRepository
 
         if ($query->hasSearchTerm()) {
             $qb->leftJoin('i.customer', 'customer');
-            $this->addSearchTerm($qb, $query);
+
+            $configuration = new SearchConfiguration(
+                ['i.comment', 'customer.name', 'customer.company'],
+                InvoiceMeta::class,
+                'invoice'
+            );
+            $helper = new SearchHelper($configuration);
+            $helper->addSearchTerm($qb, $query);
         }
 
         return $qb;
     }
 
-    private function getMetaFieldClass(): string
-    {
-        return InvoiceMeta::class;
-    }
-
-    private function getMetaFieldName(): string
-    {
-        return 'invoice';
-    }
-
     /**
-     * @return array<string>
+     * @return int<0, max>
      */
-    private function getSearchableFields(): array
-    {
-        return ['i.comment', 'customer.name', 'customer.company'];
-    }
-
-    public function countInvoicesForQuery(InvoiceArchiveQuery $query): int
+    private function countInvoicesForQuery(InvoiceArchiveQuery $query): int
     {
         $qb = $this->getQueryBuilderForQuery($query);
         $qb
@@ -264,7 +261,7 @@ class InvoiceRepository extends EntityRepository
             ->select($qb->expr()->countDistinct('i.id'))
         ;
 
-        return (int) $qb->getQuery()->getSingleScalarResult();
+        return (int) $qb->getQuery()->getSingleScalarResult(); // @phpstan-ignore-line
     }
 
     /**
@@ -273,23 +270,38 @@ class InvoiceRepository extends EntityRepository
      */
     public function getInvoicesForQuery(InvoiceArchiveQuery $query): iterable
     {
-        // this is using the paginator internally, as it will load all joined entities into the working unit
-        // do not "optimize" to use the query directly, as it would results in hundreds of additional lazy queries
-        $paginator = $this->getPaginatorForQuery($query);
-
-        return $paginator->getAll();
+        return $this->createInvoiceQuery($query)->execute(); // @phpstan-ignore-line
     }
 
-    protected function getPaginatorForQuery(InvoiceArchiveQuery $query): PaginatorInterface
+    /**
+     * @return PaginatorInterface<Invoice>
+     */
+    private function getPaginatorForQuery(InvoiceArchiveQuery $query): PaginatorInterface
     {
         $counter = $this->countInvoicesForQuery($query);
-        $qb = $this->getQueryBuilderForQuery($query);
+        $query = $this->createInvoiceQuery($query);
 
-        return new LoaderPaginator(new InvoiceLoader($qb->getEntityManager()), $qb, $counter);
+        return new QueryPaginator($query, $counter);
     }
 
     public function getPagerfantaForQuery(InvoiceArchiveQuery $query): Pagination
     {
         return new Pagination($this->getPaginatorForQuery($query), $query);
+    }
+
+    /**
+     * @return Query<Invoice>
+     */
+    private function createInvoiceQuery(InvoiceArchiveQuery $invoiceArchiveQuery): Query
+    {
+        $query = $this->getQueryBuilderForQuery($invoiceArchiveQuery)->getQuery();
+
+        $this->getEntityManager()->getConfiguration()->setEagerFetchBatchSize(300);
+
+        $query->setFetchMode(Invoice::class, 'meta', ClassMetadata::FETCH_EAGER);
+        $query->setFetchMode(Invoice::class, 'user', ClassMetadata::FETCH_EAGER);
+        $query->setFetchMode(Invoice::class, 'customer', ClassMetadata::FETCH_EAGER);
+
+        return $query;
     }
 }

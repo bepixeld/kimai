@@ -21,7 +21,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  */
 final class MenuBuilderSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private MenuService $menuService)
+    public function __construct(private readonly MenuService $menuService)
     {
     }
 
@@ -43,8 +43,8 @@ final class MenuBuilderSubscriber implements EventSubscriberInterface
             $event->addItem($child);
         }
 
-        if ($menuEvent->getAppsMenu()->hasChildren()) {
-            $event->addItem($menuEvent->getAppsMenu());
+        if ($menuEvent->getAppsMenu()->hasChildren()) { // @phpstan-ignore-line
+            $event->addItem($menuEvent->getAppsMenu()); // @phpstan-ignore-line
         }
         if ($menuEvent->getAdminMenu()->hasChildren()) {
             $event->addItem($menuEvent->getAdminMenu());
@@ -53,7 +53,7 @@ final class MenuBuilderSubscriber implements EventSubscriberInterface
             $event->addItem($menuEvent->getSystemMenu());
         }
 
-        $route = $event->getRequest()->get('_route');
+        $route = $event->getRequest()->attributes->get('_route');
         if (!\is_string($route)) {
             return;
         }

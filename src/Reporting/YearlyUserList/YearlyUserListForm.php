@@ -28,7 +28,6 @@ final class YearlyUserListForm extends AbstractType
             'model_timezone' => $options['timezone'],
             'view_timezone' => $options['timezone'],
             'start_date' => $options['start_date'],
-            'show_range' => true,
         ]);
         $builder->add('team', TeamType::class, [
             'multiple' => false,

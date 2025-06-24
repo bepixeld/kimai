@@ -10,13 +10,18 @@
 namespace App\Controller;
 
 use App\Configuration\SystemConfiguration;
+use App\Event\QuickEntryMetaDisplayEvent;
 use App\Form\QuickEntryForm;
+use App\Form\WeekByUserForm;
 use App\Model\QuickEntryWeek;
+use App\Reporting\WeekByUser\WeekByUser;
 use App\Repository\Query\TimesheetQuery;
 use App\Repository\TimesheetRepository;
 use App\Timesheet\FavoriteRecordService;
 use App\Timesheet\TimesheetService;
 use App\Utils\PageSetup;
+use App\WorkingTime\WorkingTimeService;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -25,7 +30,6 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Controller used to enter times in weekly form.
  */
-#[Route(path: '/quick_entry')]
 #[IsGranted('quick-entry')]
 final class QuickEntryController extends AbstractController
 {
@@ -33,23 +37,37 @@ final class QuickEntryController extends AbstractController
         private readonly SystemConfiguration $configuration,
         private readonly TimesheetService $timesheetService,
         private readonly TimesheetRepository $repository,
-        private readonly FavoriteRecordService $favoriteRecordService
+        private readonly FavoriteRecordService $favoriteRecordService,
+        private readonly EventDispatcherInterface $dispatcher,
+        private readonly WorkingTimeService $workingTimeService,
     )
     {
     }
 
-    #[Route(path: '/{begin}', name: 'quick_entry', methods: ['GET', 'POST'])]
-    public function quickEntry(Request $request, ?string $begin = null): Response
+    #[Route(path: '/quick_entry/', name: 'quick_entry', methods: ['GET', 'POST'])]
+    public function quickEntry(Request $request): Response
     {
-        $factory = $this->getDateTimeFactory();
+        $user = $this->getUser();
+        $factory = $this->getDateTimeFactory($user);
+        $defaultDate = $factory->createDateTime();
 
-        if ($begin !== null) {
-            try {
-                $begin = $factory->createDateTime($begin);
-            } catch (\Exception $ex) {
-                $begin = null;
-            }
-        }
+        $values = new WeekByUser();
+        $values->setUser($user);
+        $values->setDate($defaultDate);
+
+        $weeklyForm = $this->createFormForGetRequest(WeekByUserForm::class, $values, [
+            'include_user' => $this->isGranted('view_other_timesheet'),
+            'timezone' => $factory->getTimezone()->getName(),
+            'start_date' => $values->getDate(),
+            'attr' => ['name' => 'quick_entry_weekrange_form']
+        ]);
+
+        $weeklyForm->submit($request->query->all(), false);
+
+        $user = $values->getUser() ?? $user;
+        $factory = $this->getDateTimeFactory($user);
+
+        $begin = $values->getDate();
 
         if ($begin === null) {
             $begin = $factory->createDateTime();
@@ -57,7 +75,6 @@ final class QuickEntryController extends AbstractController
 
         $startWeek = $factory->getStartOfWeek($begin);
         $endWeek = $factory->getEndOfWeek($begin);
-        $user = $this->getUser();
 
         $tmpDay = clone $startWeek;
         $week = [];
@@ -76,7 +93,7 @@ final class QuickEntryController extends AbstractController
         $result = $this->repository->getTimesheetResult($query);
 
         $rows = [];
-        foreach ($result->getResults(true) as $timesheet) {
+        foreach ($result->getResults() as $timesheet) {
             $i = 0;
             $id = $timesheet->getProject()->getId() . '_' . $timesheet->getActivity()->getId();
             $day = $timesheet->getBegin()->format('Y-m-d');
@@ -99,43 +116,57 @@ final class QuickEntryController extends AbstractController
 
         ksort($rows);
 
-        // attach recent activities
-        $amount = $this->configuration->getQuickEntriesRecentAmount();
-        if ($amount > 0) {
-            $takeOverWeeks = $this->configuration->find('quick_entry.recent_activity_weeks');
-            $startFrom = null;
-            if ($takeOverWeeks !== null && \intval($takeOverWeeks) > 0) {
-                $startFrom = clone $startWeek;
-                $startFrom->modify(sprintf('-%s weeks', $takeOverWeeks));
-            }
+        // this should also check via lock service
+        $locked = $this->workingTimeService->isApproved($user, $endWeek);
 
-            $favorites = $this->favoriteRecordService->favoriteEntries($user, $amount);
-            foreach ($favorites as $favorite) {
-                $timesheet = $favorite->getTimesheet();
-                if ($startFrom !== null && !$favorite->isFavorite() && $startFrom > $timesheet->getBegin()) {
-                    continue;
+        if (!$locked) {
+            // attach recent activities
+            $amount = $this->configuration->getQuickEntriesRecentAmount();
+            if ($amount > 0) {
+                $takeOverWeeks = $this->configuration->find('quick_entry.recent_activity_weeks');
+                $startFrom = null;
+                if ($takeOverWeeks !== null && \intval($takeOverWeeks) > 0) {
+                    $startFrom = clone $startWeek;
+                    $startFrom->modify(\sprintf('-%s weeks', $takeOverWeeks));
                 }
 
-                $id = $timesheet->getProject()->getId() . '_' . $timesheet->getActivity()->getId();
-                if (\array_key_exists($id, $rows)) {
-                    continue;
+                $favorites = $this->favoriteRecordService->favoriteEntries($user, $amount);
+                foreach ($favorites as $favorite) {
+                    $timesheet = $favorite->getTimesheet();
+                    if ($startFrom !== null && !$favorite->isFavorite() && $startFrom > $timesheet->getBegin()) {
+                        continue;
+                    }
+
+                    $id = $timesheet->getProject()->getId() . '_' . $timesheet->getActivity()->getId();
+                    if (\array_key_exists($id, $rows)) {
+                        continue;
+                    }
+                    // edge case: a project that starts and ends between the start and end date allows to select it from the dropdown,
+                    // but it is better to hide a row than displaying already ended projects
+                    if ($timesheet->getProject() !== null && (!$timesheet->getProject()->isVisibleAtDate($startWeek) && !$timesheet->getProject()->isVisibleAtDate($endWeek))) {
+                        continue;
+                    }
+                    // make sure no invisible entries are included
+                    if (!$this->isGranted('start', $timesheet)) {
+                        continue;
+                    }
+                    $rows[$id] = [
+                        'days' => $week,
+                        'project' => $timesheet->getProject(),
+                        'activity' => $timesheet->getActivity()
+                    ];
                 }
-                // there is an edge case possible with a project that starts and ends between the start and end date
-                // user could still select it from the dropdown, but it is better to hide a row than displaying already ended projects
-                if ($timesheet->getProject() !== null && (!$timesheet->getProject()->isVisibleAtDate($startWeek) && !$timesheet->getProject()->isVisibleAtDate($endWeek))) {
-                    continue;
-                }
-                $rows[$id] = [
-                    'days' => $week,
-                    'project' => $timesheet->getProject(),
-                    'activity' => $timesheet->getActivity()
-                ];
             }
         }
 
         $defaultBegin = $factory->createDateTime($this->configuration->getTimesheetDefaultBeginTime());
         $defaultHour = (int) $defaultBegin->format('H');
         $defaultMinute = (int) $defaultBegin->format('i');
+
+        // find additional meta-fields exclusively for QuickEntry view
+        $event = new QuickEntryMetaDisplayEvent($query);
+        $this->dispatcher->dispatch($event);
+        $metaFields = $event->getFields();
 
         $formModel = new QuickEntryWeek($startWeek);
 
@@ -145,6 +176,7 @@ final class QuickEntryController extends AbstractController
                 if (!\array_key_exists('entry', $day)) {
                     // fill all rows and columns to make sure we do not have missing records
                     $tmp = $this->timesheetService->createNewTimesheet($user);
+                    $tmp->setDuration(null);
                     $tmp->setProject($row['project']);
                     $tmp->setActivity($row['activity']);
                     $newTime = \DateTime::createFromInterface($day['day']);
@@ -156,13 +188,16 @@ final class QuickEntryController extends AbstractController
                     $model->addTimesheet($day['entry']);
                 }
             }
+            $model->setMetaFields($metaFields);
         }
 
         // create prototype model
         $empty = $formModel->createRow($user);
+        $empty->setMetaFields($metaFields);
         $empty->markAsPrototype();
         foreach ($week as $dayId => $day) {
             $tmp = $this->timesheetService->createNewTimesheet($user);
+            $tmp->setDuration(null);
             $newTime = \DateTime::createFromInterface($day['day']);
             $newTime = $newTime->setTime($defaultHour, $defaultMinute, 0, 0);
             $tmp->setBegin($newTime);
@@ -172,18 +207,20 @@ final class QuickEntryController extends AbstractController
 
         // add empty rows for simpler starting
         $minRows = \intval($this->configuration->find('quick_entry.minimum_rows'));
-        if ($formModel->countRows() < $minRows) {
+        if (!$locked && $formModel->countRows() < $minRows) {
             $newRows = $minRows - $formModel->countRows();
             for ($a = 0; $a < $newRows; $a++) {
                 $model = $formModel->addRow($user);
                 foreach ($week as $dayId => $day) {
                     $tmp = $this->timesheetService->createNewTimesheet($user);
+                    $tmp->setDuration(null);
                     $newTime = \DateTime::createFromInterface($day['day']);
                     $newTime = $newTime->setTime($defaultHour, $defaultMinute, 0, 0);
                     $tmp->setBegin($newTime);
                     $this->timesheetService->prepareNewTimesheet($tmp);
                     $model->addTimesheet($tmp);
                 }
+                $model->setMetaFields($metaFields);
             }
         }
 
@@ -207,8 +244,14 @@ final class QuickEntryController extends AbstractController
                 foreach ($tmpModel->getTimesheets() as $timesheet) {
                     if ($timesheet->getId() !== null) {
                         $duration = $timesheet->getDuration(false);
-                        if ($duration === null || $timesheet->isRunning()) {
-                            $deleteTimesheets[] = $timesheet;
+                        // running timesheets also have a empty duration.
+                        // we distinguish them from temporary ones, to make sure they will not be deleted
+                        if ($timesheet->isRunning()) {
+                            $saveTimesheets[] = $timesheet;
+                        } elseif ($duration === null) {
+                            if ($this->isGranted('delete', $timesheet)) {
+                                $deleteTimesheets[] = $timesheet;
+                            }
                         } else {
                             $saveTimesheets[] = $timesheet;
                         }
@@ -222,20 +265,28 @@ final class QuickEntryController extends AbstractController
 
             try {
                 $saved = false;
-                if (\count($deleteTimesheets) > 0 && $this->isGranted('delete_own_timesheet')) {
+                if (\count($deleteTimesheets) > 0) {
                     $this->timesheetService->deleteMultipleTimesheets($deleteTimesheets);
                     $saved = true;
                 }
 
                 if (\count($saveTimesheets) > 0) {
-                    $this->timesheetService->updateMultipleTimesheets($saveTimesheets);
-                    $saved = true;
+                    $saveMe = [];
+                    foreach ($saveTimesheets as $timesheet) {
+                        if ($timesheet->getId() === null || $this->isGranted('edit', $timesheet)) {
+                            $saveMe[] = $timesheet;
+                        }
+                    }
+                    if (\count($saveMe) > 0) {
+                        $this->timesheetService->updateMultipleTimesheets($saveMe);
+                        $saved = true;
+                    }
                 }
 
                 if ($saved) {
                     $this->flashSuccess('action.update.success');
 
-                    return $this->redirectToRoute('quick_entry', ['begin' => $begin->format('Y-m-d')]);
+                    return $this->redirectToRoute('quick_entry', ['date' => $begin->format('Y-m-d'), 'user' => $user->getId()]);
                 }
             } catch (\Exception $ex) {
                 $this->flashUpdateException($ex);
@@ -244,11 +295,15 @@ final class QuickEntryController extends AbstractController
 
         $page = new PageSetup('quick_entry.title');
         $page->setHelp('weekly-times.html');
+        $page->setPaginationForm($weeklyForm);
+        $page->setActionName('weekly-times');
 
         return $this->render('quick-entry/index.html.twig', [
             'page_setup' => $page,
             'days' => $week,
             'form' => $form->createView(),
+            'metaColumns' => $metaFields,
+            'locked' => $locked,
         ]);
     }
 }
