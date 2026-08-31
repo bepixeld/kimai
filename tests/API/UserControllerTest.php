@@ -9,11 +9,15 @@
 
 namespace App\Tests\API;
 
+use App\Entity\Role;
 use App\Entity\User;
+use App\Tests\Mocks\PrepareUserEventSubscriberMock;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\Response;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class UserControllerTest extends APIControllerBaseTestCase
 {
     public function testIsSecure(): void
@@ -33,9 +37,7 @@ class UserControllerTest extends APIControllerBaseTestCase
         ];
     }
 
-    /**
-     * @dataProvider getRoleTestData
-     */
+    #[DataProvider('getRoleTestData')]
     public function testIsSecureForRole(string $role): void
     {
         $this->assertUrlIsSecuredForRole($role, '/api/users');
@@ -180,7 +182,7 @@ class UserControllerTest extends APIControllerBaseTestCase
                 'ROLE_ADMIN'
             ],
         ];
-        $this->request($client, '/api/users', 'POST', [], json_encode($data));
+        $this->request($client, '/api/users', 'POST', [], (string) json_encode($data));
         self::assertTrue($client->getResponse()->isSuccessful());
 
         $content = $client->getResponse()->getContent();
@@ -213,7 +215,7 @@ class UserControllerTest extends APIControllerBaseTestCase
                 'ROLE_ADMIN'
             ],
         ];
-        $this->request($client, '/api/users', 'POST', [], json_encode($data));
+        $this->request($client, '/api/users', 'POST', [], (string) json_encode($data));
 
         $response = $client->getResponse();
         self::assertEquals(400, $response->getStatusCode());
@@ -233,7 +235,7 @@ class UserControllerTest extends APIControllerBaseTestCase
                 'ABC',
             ],
         ];
-        $this->request($client, '/api/users', 'POST', [], json_encode($data));
+        $this->request($client, '/api/users', 'POST', [], (string) json_encode($data));
 
         $response = $client->getResponse();
         self::assertEquals(400, $response->getStatusCode());
@@ -251,7 +253,7 @@ class UserControllerTest extends APIControllerBaseTestCase
             'language' => 'ru',
             'timezone' => 'Europe/Paris',
         ];
-        $this->request($client, '/api/users', 'POST', [], json_encode($data));
+        $this->request($client, '/api/users', 'POST', [], (string) json_encode($data));
         $response = $client->getResponse();
         $this->assertApiResponseAccessDenied($response, 'Access denied.');
     }
@@ -271,11 +273,12 @@ class UserControllerTest extends APIControllerBaseTestCase
                 'ROLE_ADMIN'
             ],
         ];
-        $this->request($client, '/api/users', 'POST', [], json_encode($data));
+        $this->request($client, '/api/users', 'POST', [], (string) json_encode($data));
         self::assertTrue($client->getResponse()->isSuccessful());
         $content = $client->getResponse()->getContent();
         self::assertIsString($content);
         $result = json_decode($content, true);
+        self::assertIsArray($result);
         self::assertFalse($result['enabled']);
 
         $data = [
@@ -289,7 +292,7 @@ class UserControllerTest extends APIControllerBaseTestCase
         ];
         $id = $result['id'];
         self::assertIsNumeric($id);
-        $this->request($client, '/api/users/' . $id, 'PATCH', [], json_encode($data));
+        $this->request($client, '/api/users/' . $id, 'PATCH', [], (string) json_encode($data));
         self::assertTrue($client->getResponse()->isSuccessful());
 
         $content = $client->getResponse()->getContent();
@@ -314,7 +317,7 @@ class UserControllerTest extends APIControllerBaseTestCase
     public function testPatchActionWithInvalidUser(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
-        $this->request($client, '/api/users/1', 'PATCH', [], json_encode(['language' => 'hu']));
+        $this->request($client, '/api/users/1', 'PATCH', [], (string) json_encode(['language' => 'hu']));
         $this->assertApiResponseAccessDenied($client->getResponse(), 'Not allowed to edit user');
     }
 
@@ -332,10 +335,199 @@ class UserControllerTest extends APIControllerBaseTestCase
                 'ABC',
             ],
         ];
-        $this->request($client, '/api/users/1', 'PATCH', [], json_encode($data));
+        $this->request($client, '/api/users/1', 'PATCH', [], (string) json_encode($data));
 
         $response = $client->getResponse();
         self::assertEquals(400, $response->getStatusCode());
         $this->assertApiCallValidationError($response, ['email', 'language', 'timezone', 'roles'], true);
+    }
+
+    // ------------------------------------- [USER PREFERENCES] -------------------------------------
+
+    public function testUpdateUserPreferenceThrowsNotFound(): void
+    {
+        $this->assertEntityNotFoundForPatch(User::ROLE_ADMIN, '/api/users/42/preferences', []);
+    }
+
+    public function testUpdateUserPreferenceThrowsExceptionOnWrongStructure(): void
+    {
+        $this->assertExceptionForPatchAction(User::ROLE_SUPER_ADMIN, '/api/users/1/preferences', ['name' => 'X', 'value' => 'X'], [
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
+        ]);
+    }
+
+    public function testUpdateUserPreferenceThrowsExceptionOnMissingName(): void
+    {
+        $this->assertExceptionForPatchAction(User::ROLE_SUPER_ADMIN, '/api/users/1/preferences', [['value' => 'X']], [
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
+        ]);
+    }
+
+    public function testUpdateUserPreferenceThrowsExceptionOnMissingValue(): void
+    {
+        $this->assertExceptionForPatchAction(User::ROLE_SUPER_ADMIN, '/api/users/1/preferences', [['name' => 'X']], [
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
+        ]);
+    }
+
+    public function testUpdateUserPreferenceThrowsExceptionOnMissingMetafield(): void
+    {
+        $this->assertExceptionForPatchAction(User::ROLE_SUPER_ADMIN, '/api/users/1/preferences', [['name' => 'X', 'value' => 'Y']], [
+            'code' => Response::HTTP_NOT_FOUND,
+            'message' => 'Not Found'
+        ]);
+    }
+
+    public function testUpdateUserPreference(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new PrepareUserEventSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'metatestmock',
+                'value' => 'another,testing,bar'
+            ]
+        ];
+        $this->request($client, '/api/users/1/preferences', 'PATCH', [], (string) json_encode($data));
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        $em = $this->getEntityManager();
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->find(1);
+        self::assertEquals('another,testing,bar', $user->getPreferenceValue('metatestmock'));
+        self::assertEquals('another,testing,bar', $user->getPreferenceValue('metatestmock'));
+    }
+
+    public function testUpdateUserPreferenceWithEnabledPreference(): void
+    {
+        $role = User::ROLE_SUPER_ADMIN;
+        $id = $this->getAuthenticatedUserId($role);
+        $client = $this->getClientForAuthenticatedUser($role);
+
+        $em = $this->getEntityManager();
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->find($id);
+        self::assertEquals(46, $user->getPreferenceValue('hourly_rate'));
+
+        $data = [
+            [
+                'name' => 'hourly_rate',
+                'value' => 99
+            ]
+        ];
+        $this->request($client, '/api/users/' . $id . '/preferences', 'PATCH', [], (string) json_encode($data));
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->find($id);
+        self::assertEquals(99, $user->getPreferenceValue('hourly_rate'));
+    }
+
+    public function testUpdateUserPreferenceWithDisabledPreference(): void
+    {
+        $role = User::ROLE_USER;
+        $id = $this->getAuthenticatedUserId($role);
+        $client = $this->getClientForAuthenticatedUser($role);
+
+        $em = $this->getEntityManager();
+        /** @var User $user */
+        $user = $em->getRepository(User::class)->find($id);
+        self::assertEquals(82, $user->getPreferenceValue('hourly_rate'));
+
+        $data = [
+            [
+                'name' => 'hourly_rate',
+                'value' => 99
+            ]
+        ];
+        $this->request($client, '/api/users/' . $id . '/preferences', 'PATCH', [], (string) json_encode($data));
+        self::assertApiResponseAccessDenied($client->getResponse());
+    }
+
+    public function testDeleteRoleIsSecure(): void
+    {
+        $this->assertRequestIsSecured(self::createClient(), '/api/users/roles/1', 'DELETE');
+    }
+
+    public function testDeleteRoleIsSecureForRole(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+
+        $role = new Role();
+        $role->setName('TEST_ROLE');
+        $em = $this->getEntityManager();
+        $em->persist($role);
+        $em->flush();
+
+        $id = $role->getId();
+        self::assertNotNull($id);
+
+        $this->request($client, '/api/users/roles/' . $id, 'DELETE');
+
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $this->getEntityManager()->clear();
+        self::assertNotNull($this->getEntityManager()->getRepository(Role::class)->find($id), 'the role must not be deleted');
+    }
+
+    public function testDeleteRoleNotFound(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $this->assertNotFoundForDelete($client, '/api/users/roles/' . PHP_INT_MAX);
+    }
+
+    public function testDeleteRoleRemovesItFromUsers(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+
+        $role = new Role();
+        $role->setName('TEST_ROLE');
+        $em = $this->getEntityManager();
+        $em->persist($role);
+
+        $user = $this->getUserByRole(User::ROLE_USER);
+        $user->addRole('TEST_ROLE');
+        $em->persist($user);
+        $em->flush();
+
+        $id = $role->getId();
+        self::assertNotNull($id);
+        self::assertContains('TEST_ROLE', $this->getUserByRole(User::ROLE_USER)->getRoles());
+
+        $this->request($client, '/api/users/roles/' . $id, 'DELETE');
+
+        self::assertEquals(Response::HTTP_NO_CONTENT, $client->getResponse()->getStatusCode());
+
+        $this->getEntityManager()->clear();
+        self::assertNull($this->getEntityManager()->getRepository(Role::class)->find($id));
+        self::assertNotContains('TEST_ROLE', $this->getUserByRole(User::ROLE_USER)->getRoles());
+    }
+
+    public function testDeleteRoleWithGetIsNotAllowed(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+
+        $role = new Role();
+        $role->setName('TEST_ROLE');
+        $em = $this->getEntityManager();
+        $em->persist($role);
+        $em->flush();
+
+        $id = $role->getId();
+        self::assertNotNull($id);
+
+        $this->request($client, '/api/users/roles/' . $id, 'GET');
+
+        self::assertEquals(Response::HTTP_METHOD_NOT_ALLOWED, $client->getResponse()->getStatusCode());
+
+        $this->getEntityManager()->clear();
+        self::assertNotNull($this->getEntityManager()->getRepository(Role::class)->find($id));
     }
 }

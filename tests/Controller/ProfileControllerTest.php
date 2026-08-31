@@ -10,18 +10,22 @@
 namespace App\Tests\Controller;
 
 use App\DataFixtures\UserFixtures;
+use App\Entity\Role;
+use App\Entity\RolePermission;
 use App\Entity\User;
 use App\Entity\UserPreference;
+use App\Repository\AccessTokenRepository;
 use App\Tests\DataFixtures\TeamFixtures;
 use App\Tests\DataFixtures\TimesheetFixtures;
+use App\User\PermissionService;
 use App\WorkingTime\Mode\WorkingTimeModeDay;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpKernel\HttpKernelBrowser;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class ProfileControllerTest extends AbstractControllerBaseTestCase
 {
     public function testIsSecure(): void
@@ -106,9 +110,7 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         ];
     }
 
-    /**
-     * @dataProvider getTabTestData
-     */
+    #[DataProvider('getTabTestData')]
     public function testEditActionTabs($role, $username): void
     {
         $client = $this->getClientForAuthenticatedUser($role);
@@ -243,15 +245,63 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         );
     }
 
-    /**
-     * @group legacy
-     */
-    public function testApiTokenAction(): void
+    public function testCreateApiToken(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+
+        $user = $this->getUserByRole(User::ROLE_USER);
+
+        /** @var AccessTokenRepository $tokenRepository */
+        $tokenRepository = self::getContainer()->get(AccessTokenRepository::class);
+        $tokens = $tokenRepository->findForUser($user);
+        self::assertCount(1, $tokens);
+
+        $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/create-access-token');
+
+        $form = $client->getCrawler()->filter('form[name=access_token_form]')->form();
+        $client->submit($form, [
+            'access_token_form' => [
+                'name' => 'Demo',
+                'expiresAt' => ''
+            ]
+        ]);
+
+        // if you follow this redirect, the info will not be shown
+        $this->assertIsRedirect($client, $this->createUrl('/profile/' . urlencode(UserFixtures::USERNAME_USER) . '/api-token?hide-token=1'));
+
+        $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/api-token');
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        $crawler = $client->getCrawler();
+        $block = $crawler->filter('div.codeblock');
+        self::assertEquals(1, $block->count());
+        $copy = $crawler->filter('div.codeblock-copy');
+        self::assertEquals(1, $copy->count());
+        $code = $block->filter('pre code');
+        self::assertEquals(1, $code->count());
+
+        $tokens = $tokenRepository->findForUser($user);
+        self::assertCount(2, $tokens);
+        self::assertEquals('Demo', $tokens[1]->getName());
+        self::assertEquals($code->innerText(), $tokens[1]->getToken());
+
+        // the base URL for manual configuration, the QR code contains it without the "/api" suffix
+        self::assertStringContainsString('URL: http://localhost/api', $crawler->text());
+
+        // the QR code is only rendered together with the one-time token display
+        self::assertEquals(1, $crawler->filter('img[src^="data:image/png"]')->count());
+
+        $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/api-token');
+        self::assertTrue($client->getResponse()->isSuccessful());
+        self::assertEquals(0, $client->getCrawler()->filter('img[src^="data:image/png"]')->count());
+    }
+
+    #[Group('legacy')]
+    public function testCreateApiPassword(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
         $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/api-token');
 
-        /** @var User $user */
         $user = $this->getUserByRole(User::ROLE_USER);
         /** @var PasswordHasherFactoryInterface $passwordEncoder */
         $passwordEncoder = self::getContainer()->get('security.password_hasher_factory');
@@ -282,7 +332,8 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         self::assertTrue($passwordEncoder->getPasswordHasher($user)->verify($user->getApiToken(), 'test1234'));
     }
 
-    public function testApiTokenActionFailsIfPasswordLengthToShort(): void
+    #[Group('legacy')]
+    public function testCreateApiPasswordFailsIfPasswordLengthToShort(): void
     {
         $this->assertFormHasValidationError(
             User::ROLE_USER,
@@ -305,6 +356,77 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
         $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/roles');
         self::assertFalse($client->getResponse()->isSuccessful());
+    }
+
+    /**
+     * A lower-privileged actor must not be able to edit the roles of a user who holds a role the
+     * actor cannot assign - otherwise they could strip that higher role from the subject.
+     *
+     * Setup mirrors an installation that granted "roles_other_profile" to ROLE_ADMIN. As ROLE_ADMIN
+     * also has "view_all_data", such an admin passes the general profile access check, but the
+     * UserVoter must still deny access to a super admin's roles form.
+     */
+    public function testRolesActionDeniesEditingHigherPrivilegedUser(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $this->grantRolesOtherProfileToAdmin();
+
+        // the target is a super admin, a role the admin may not assign
+        $target = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        self::assertContains(User::ROLE_SUPER_ADMIN, $target->getRoles());
+
+        $this->request($client, '/profile/' . $target->getUserIdentifier() . '/roles');
+
+        $this->assertAccessDenied($client);
+    }
+
+    /**
+     * Counterpart to the test above: editing the roles of a user the admin outranks stays allowed,
+     * so the new voter guard does not over-block legitimate role management.
+     */
+    public function testRolesActionAllowsEditingLowerPrivilegedUser(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $this->grantRolesOtherProfileToAdmin();
+
+        $target = $this->getUserByRole(User::ROLE_USER);
+        $targetName = $target->getUserIdentifier();
+        self::assertEquals([User::ROLE_USER], $target->getRoles());
+
+        $this->request($client, '/profile/' . $targetName . '/roles');
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        // the admin may assign the teamlead role, but not the super admin role
+        $rendered = $client->getResponse()->getContent();
+        self::assertIsString($rendered);
+        self::assertStringNotContainsString('value="ROLE_SUPER_ADMIN"', $rendered);
+
+        $form = $client->getCrawler()->filter('form[name=user_roles]')->form();
+        $client->submit($form, [
+            'user_roles[roles]' => [
+                'ROLE_TEAMLEAD',
+            ]
+        ]);
+        $this->assertIsRedirect($client, $this->createUrl('/profile/' . urlencode($targetName) . '/roles'));
+        $client->followRedirect();
+
+        $target = $this->getUserByName($targetName);
+        self::assertContains(User::ROLE_TEAMLEAD, $target->getRoles());
+    }
+
+    /**
+     * Grants ROLE_ADMIN the (non-default) permission to edit other users' roles and busts the cache.
+     */
+    private function grantRolesOtherProfileToAdmin(): void
+    {
+        $role = (new Role())->setName(User::ROLE_ADMIN);
+        $permission = (new RolePermission())->setRole($role)->setPermission('roles_other_profile')->setAllowed(true);
+        $em = $this->getEntityManager();
+        $em->persist($role);
+        $em->flush();
+        /** @var PermissionService $permissionService */
+        $permissionService = $this->getPrivateService(PermissionService::class);
+        $permissionService->saveRolePermission($permission);
     }
 
     public function testRolesAction(): void
@@ -400,9 +522,7 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         ];
     }
 
-    /**
-     * @dataProvider getPreferencesTestData
-     */
+    #[DataProvider('getPreferencesTestData')]
     public function testPreferencesAction($role, $username, $hourlyRateOriginal, $hourlyRate, string $expectedLocale, float|null $expectedInternalRate, bool $withRateSettings): void
     {
         $client = $this->getClientForAuthenticatedUser($role);
@@ -413,7 +533,7 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
 
         self::assertEquals($hourlyRateOriginal, $user->getPreferenceValue(UserPreference::HOURLY_RATE));
         self::assertNull($user->getPreferenceValue(UserPreference::INTERNAL_RATE));
-        self::assertEquals('default', $user->getPreferenceValue(UserPreference::SKIN));
+        self::assertEquals('auto', $user->getPreferenceValue(UserPreference::SKIN));
 
         $data = [
             UserPreference::TIMEZONE => ['value' => 'America/Creston'],
@@ -544,6 +664,22 @@ class ProfileControllerTest extends AbstractControllerBaseTestCase
         $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
         $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/contract');
         self::assertFalse($client->getResponse()->isSuccessful());
+    }
+
+    public function testContractActionWithTooManyHours(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $crawler = $this->request($client, '/profile/' . UserFixtures::USERNAME_USER . '/contract');
+        $form = $crawler->filter('form[name=user_contract]')->form();
+
+        $result = $client->submit($form, [
+            'user_contract[workHoursMonday]' => '25:00',
+        ]);
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+        $validationErrors = $result->filter('form[name=user_contract] div.invalid-feedback.d-block');
+        self::assertCount(1, $validationErrors);
+        self::assertSame('A maximum duration of 24:00 is allowed.', $validationErrors->text(null, true));
     }
 
     public function testContractAction(): void

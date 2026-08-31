@@ -11,10 +11,9 @@ namespace App\Tests\Controller;
 
 use App\Configuration\SystemConfiguration;
 use App\Entity\User;
+use PHPUnit\Framework\Attributes\Group;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
 {
     public function testIsSecure(): void
@@ -200,6 +199,7 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
 
         $configService = $this->getSystemConfiguration();
         self::assertNull($configService->find('defaults.customer.timezone'));
+        self::assertEquals('en', $configService->find('defaults.customer.language'));
         self::assertEquals('DE', $configService->find('defaults.customer.country'));
         self::assertEquals('EUR', $configService->find('defaults.customer.currency'));
 
@@ -207,9 +207,10 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
         $client->submit($form, [
             'system_configuration_form_customer' => [
                 'configuration' => [
+                    // The order of the fields must match the order of the actual form fields!
                     ['name' => 'defaults.customer.timezone', 'value' => 'Atlantic/Canary'],
                     ['name' => 'defaults.customer.country', 'value' => 'BB'],
-                    ['name' => 'defaults.customer.currency', 'value' => 'GBP'],
+                    ['name' => 'defaults.customer.language', 'value' => 'es'],
                 ]
             ]
         ]);
@@ -221,8 +222,8 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
 
         $configService = $this->getSystemConfiguration();
         self::assertEquals('Atlantic/Canary', $configService->find('defaults.customer.timezone'));
+        self::assertEquals('es', $configService->find('defaults.customer.language'));
         self::assertEquals('BB', $configService->find('defaults.customer.country'));
-        self::assertEquals('GBP', $configService->find('defaults.customer.currency'));
     }
 
     public function testUpdateCustomerConfigWithSingleParam(): void
@@ -235,9 +236,10 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
         $client->submit($form, [
             'system_configuration_form_customer' => [
                 'configuration' => [
+                    // The order of the fields must match the order of the actual form fields!
                     ['name' => 'defaults.customer.timezone', 'value' => 'Atlantic/Canary'],
                     ['name' => 'defaults.customer.country', 'value' => 'BB'],
-                    ['name' => 'defaults.customer.currency', 'value' => 'GBP'],
+                    ['name' => 'defaults.customer.language', 'value' => 'de'],
                 ]
             ]
         ]);
@@ -255,7 +257,7 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
 
         $configService = $this->getSystemConfiguration();
         self::assertNull($configService->find('defaults.user.timezone'));
-        self::assertEquals('default', $configService->find('defaults.user.theme'));
+        self::assertEquals('auto', $configService->find('defaults.user.theme'));
         self::assertEquals('en', $configService->find('defaults.user.language'));
 
         $form = $client->getCrawler()->filter('form[name=system_configuration_form_user]')->form();
@@ -291,7 +293,7 @@ class SystemConfigurationControllerTest extends AbstractControllerBaseTestCase
                     'configuration' => [
                         ['name' => 'defaults.customer.timezone', 'value' => 'XX'],
                         ['name' => 'defaults.customer.country', 'value' => 1],
-                        ['name' => 'defaults.customer.currency', 'value' => 'XXX'],
+                        ['name' => 'defaults.customer.language', 'value' => 1],
                     ]
                 ]
             ],

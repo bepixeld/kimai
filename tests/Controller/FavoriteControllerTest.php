@@ -11,10 +11,9 @@ namespace App\Tests\Controller;
 
 use App\Entity\User;
 use App\Tests\DataFixtures\TimesheetFixtures;
+use PHPUnit\Framework\Attributes\Group;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class FavoriteControllerTest extends AbstractControllerBaseTestCase
 {
     public function testIsSecure(): void
@@ -39,7 +38,8 @@ class FavoriteControllerTest extends AbstractControllerBaseTestCase
 
         $content = $client->getResponse()->getContent();
         self::assertNotFalse($content);
-        self::assertStringContainsString('<a class="api-link text-decoration-none text-body d-block" href="/api/timesheets/', $content);
-        self::assertStringContainsString('data-event="kimai.timesheetStart kimai.timesheetUpdate kimai.closeRemoteModal" data-method="PATCH" data-msg-error="timesheet', $content);
+        self::assertStringContainsString('<a class="api-link text-decoration-none text-body d-block" href="#', $content);
+        self::assertStringContainsString('data-href="/api/timesheets/', $content);
+        self::assertStringContainsString('data-event="kimai.timesheetStart kimai.timesheetUpdate" data-method="PATCH" data-msg-error="timesheet', $content);
     }
 }

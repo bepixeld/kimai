@@ -21,15 +21,20 @@ use App\Repository\ActivityRateRepository;
 use App\Repository\ActivityRepository;
 use App\Repository\Query\VisibilityInterface;
 use App\Tests\Mocks\ActivityTestMetaFieldSubscriberMock;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class ActivityControllerTest extends APIControllerBaseTestCase
 {
+    /**
+     * Budget fields are only visible for users with the "budget" / "time" permission
+     */
+    private const BUDGET_FIELDS = ['budget', 'timeBudget', 'budgetType'];
+
     use RateControllerTestTrait;
 
     protected function getRateUrlByRate(RateInterface $rate, bool $isCollection): string
@@ -140,9 +145,7 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         return [$project, $project2, $activity1];
     }
 
-    /**
-     * @dataProvider getCollectionTestData
-     */
+    #[DataProvider('getCollectionTestData')]
     public function testGetCollection($url, $project, $parameters, $expected): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
@@ -182,7 +185,7 @@ class ActivityControllerTest extends APIControllerBaseTestCase
             $activity = $result[$i];
             $hasProject = $expected[$i][0];
             self::assertIsArray($activity);
-            self::assertApiResponseTypeStructure('ActivityCollection', $activity);
+            self::assertApiResponseTypeStructure('ActivityCollection', $activity, self::BUDGET_FIELDS);
             if ($hasProject && $projectId !== null) {
                 self::assertEquals($projectId, $activity['project']);
             }
@@ -207,6 +210,42 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         yield ['/api/activities', 1, ['projects' => ['2'], 'visible' => VisibilityInterface::SHOW_HIDDEN], [[true, 2], [false]]];
     }
 
+    /**
+     * Budget fields are part of the collection for users with the "budget" and
+     * "time" permission, they were missing completely before 2.66.
+     */
+    public function testGetCollectionIncludesBudgetsWithPermission(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $em = $this->getEntityManager();
+
+        $activity = (new Activity())->setName('with budgets');
+        $activity->setBudget(1234.56);
+        $activity->setTimeBudget(3600);
+        $activity->setBudgetType('month');
+        $em->persist($activity);
+        $em->flush();
+
+        $this->assertAccessIsGranted($client, '/api/activities', 'GET', ['globals' => 'true']);
+        $content = $client->getResponse()->getContent();
+        self::assertIsString($content);
+        $result = json_decode($content, true);
+
+        self::assertIsArray($result);
+        $found = false;
+        foreach ($result as $row) {
+            self::assertIsArray($row);
+            self::assertApiResponseTypeStructure('ActivityCollection', $row);
+            if ($row['id'] === $activity->getId()) {
+                $found = true;
+                self::assertEquals(1234.56, $row['budget']);
+                self::assertEquals(3600, $row['timeBudget']);
+                self::assertEquals('month', $row['budgetType']);
+            }
+        }
+        self::assertTrue($found);
+    }
+
     public function testGetCollectionWithQuery(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
@@ -222,11 +261,24 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         self::assertIsArray($result);
         self::assertNotEmpty($result);
         self::assertEquals(5, \count($result));
+
         self::assertIsArray($result[0]);
-        self::assertApiResponseTypeStructure('ActivityCollection', $result[0]);
-        self::assertEquals($imports[0]->getId(), $result[4]['project']);
-        self::assertEquals($imports[1]->getId(), $result[3]['project']);
+        self::assertApiResponseTypeStructure('ActivityCollection', $result[0], self::BUDGET_FIELDS);
+
+        self::assertIsArray($result[2]);
+        self::assertApiResponseTypeStructure('ActivityCollection', $result[2], self::BUDGET_FIELDS);
+        self::assertArrayHasKey('project', $result[2]);
         self::assertEquals($imports[1]->getId(), $result[2]['project']);
+
+        self::assertIsArray($result[3]);
+        self::assertApiResponseTypeStructure('ActivityCollection', $result[3], self::BUDGET_FIELDS);
+        self::assertArrayHasKey('project', $result[3]);
+        self::assertEquals($imports[1]->getId(), $result[3]['project']);
+
+        self::assertIsArray($result[4]);
+        self::assertApiResponseTypeStructure('ActivityCollection', $result[4], self::BUDGET_FIELDS);
+        self::assertArrayHasKey('project', $result[4]);
+        self::assertEquals($imports[0]->getId(), $result[4]['project']);
     }
 
     public function testGetEntityIsSecure(): void
@@ -245,6 +297,24 @@ class ActivityControllerTest extends APIControllerBaseTestCase
 
         self::assertIsArray($result);
         self::assertApiResponseTypeStructure('ActivityEntity', $result);
+
+        self::assertNull($result['parentTitle']);
+        self::assertNotEmpty($result['id']);
+        self::assertIsArray($result['teams']);
+        self::assertEquals([], $result['teams']);
+        self::assertIsArray($result['metaFields']);
+        self::assertEquals([], $result['metaFields']);
+        self::assertEquals('Test', $result['name']);
+        self::assertNull($result['project']);
+        self::assertEquals(1000, $result['budget']);
+        self::assertEquals(100000, $result['timeBudget']);
+        self::assertNull($result['budgetType']);
+        self::assertNull($result['number']);
+        self::assertEquals('Test comment', $result['comment']);
+        self::assertNull($result['color']);
+        self::assertEquals('#5319e7', $result['color-safe']);
+        self::assertTrue($result['visible']);
+        self::assertTrue($result['billable']);
     }
 
     public function testNotFound(): void
@@ -258,9 +328,16 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         $data = [
             'name' => 'foo',
             'project' => 1,
-            'visible' => true,
             'budget' => '999',
-            'timeBudget' => '7200',
+            'timeBudget' => '10,25',
+            'budgetType' => 'month',
+            'number' => 'P-754',
+            'comment' => 'Awesome activity since a short time',
+            'invoiceText' => 'Some invoice text, pay slow please',
+            'color' => '#000000',
+            'visible' => true,
+            'billable' => true,
+            'teams' => [1],
         ];
         $this->request($client, '/api/activities', 'POST', [], json_encode($data));
         self::assertTrue($client->getResponse()->isSuccessful());
@@ -271,7 +348,22 @@ class ActivityControllerTest extends APIControllerBaseTestCase
 
         self::assertIsArray($result);
         self::assertApiResponseTypeStructure('ActivityEntity', $result);
+        self::assertEquals('Test', $result['parentTitle']);
         self::assertNotEmpty($result['id']);
+        self::assertIsArray($result['teams']);
+        self::assertEquals([['id' => 1, 'name' => 'Test team', 'color' => null, 'color-safe' => '#03A9F4']], $result['teams']);
+        self::assertIsArray($result['metaFields']);
+        self::assertEquals([], $result['metaFields']);
+        self::assertEquals('foo', $result['name']);
+        self::assertEquals(1, $result['project']);
+        self::assertEquals('999', $result['budget']);
+        self::assertEquals('36900', $result['timeBudget']);
+        self::assertEquals('month', $result['budgetType']);
+        self::assertEquals('P-754', $result['number']);
+        self::assertEquals('Awesome activity since a short time', $result['comment']);
+        self::assertEquals('#000000', $result['color']);
+        self::assertTrue($result['visible']);
+        self::assertTrue($result['billable']);
     }
 
     public function testPostActionWithLeastFields(): void
@@ -290,6 +382,11 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         self::assertIsArray($result);
         self::assertApiResponseTypeStructure('ActivityEntity', $result);
         self::assertNotEmpty($result['id']);
+        self::assertTrue($result['billable']);
+        self::assertTrue($result['visible']);
+        self::assertEquals('0003', $result['number']);
+        self::assertNull($result['color']);
+        self::assertNull($result['budgetType']);
     }
 
     public function testPostActionWithInvalidUser(): void
@@ -409,7 +506,7 @@ class ActivityControllerTest extends APIControllerBaseTestCase
     public function testMetaActionThrowsExceptionOnMissingName(): void
     {
         $this->assertExceptionForPatchAction(User::ROLE_ADMIN, '/api/activities/1/meta', ['value' => 'X'], [
-            'code' => 400,
+            'code' => Response::HTTP_BAD_REQUEST,
             'message' => 'Bad Request'
         ]);
     }
@@ -417,7 +514,7 @@ class ActivityControllerTest extends APIControllerBaseTestCase
     public function testMetaActionThrowsExceptionOnMissingValue(): void
     {
         $this->assertExceptionForPatchAction(User::ROLE_ADMIN, '/api/activities/1/meta', ['name' => 'X'], [
-            'code' => 400,
+            'code' => Response::HTTP_BAD_REQUEST,
             'message' => 'Bad Request'
         ]);
     }
@@ -425,7 +522,7 @@ class ActivityControllerTest extends APIControllerBaseTestCase
     public function testMetaActionThrowsExceptionOnMissingMetafield(): void
     {
         $this->assertExceptionForPatchAction(User::ROLE_ADMIN, '/api/activities/1/meta', ['name' => 'X', 'value' => 'Y'], [
-            'code' => 404,
+            'code' => Response::HTTP_NOT_FOUND,
             'message' => 'Not Found'
         ]);
     }
@@ -506,6 +603,38 @@ class ActivityControllerTest extends APIControllerBaseTestCase
         $this->assertApiException($client->getResponse(), [
             'code' => Response::HTTP_NOT_FOUND,
             'message' => 'Not Found'
+        ]);
+    }
+
+    /**
+     * @group legacy
+     */
+    public function testPostDefaultTeamActionWasRemoved(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+
+        // the endpoint was removed: it fails for an existing as well as for an unknown activity
+        foreach (['/api/activities/1/team', '/api/activities/' . PHP_INT_MAX . '/team'] as $url) {
+            $this->request($client, $url, 'POST');
+            $this->assertApiException($client->getResponse(), [
+                'code' => Response::HTTP_GONE,
+                'message' => 'This endpoint was removed, use "POST /api/teams/" instead.'
+            ]);
+        }
+    }
+
+    /**
+     * @group legacy
+     */
+    public function testPostDefaultTeamActionWasRemovedForUserWithoutPermission(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+
+        // the permission checks were removed as well, so every caller learns that the endpoint is gone
+        $this->request($client, '/api/activities/1/team', 'POST');
+        $this->assertApiException($client->getResponse(), [
+            'code' => Response::HTTP_GONE,
+            'message' => 'This endpoint was removed, use "POST /api/teams/" instead.'
         ]);
     }
 }

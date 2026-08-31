@@ -50,6 +50,28 @@ class UserRepository extends EntityRepository implements UserLoaderInterface, Us
         }
     }
 
+    public function updateLastLogin(User $user): void
+    {
+        if ($user->getId() === null) {
+            return;
+        }
+
+        // the exact moment is not relevant (e.g. each API call)
+        // we just want to know roughly when the user was last seen in the auth process
+        $minWindow = new \DateTime('-15 minute', $user->getDateTimezone());
+        $lastLogin = $user->getLastLogin();
+        if ($lastLogin !== null && $lastLogin >= $minWindow) {
+            return;
+        }
+
+        // prevent using entity manager and calculating changesets
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE kimai2_users SET last_login = ? WHERE id = ?',
+            [new \DateTime('now', $user->getDateTimezone()), $user->getId()],
+            [Types::DATETIME_MUTABLE, Types::INTEGER],
+        );
+    }
+
     public function saveUser(User $user): void
     {
         $entityManager = $this->getEntityManager();
@@ -116,7 +138,7 @@ class UserRepository extends EntityRepository implements UserLoaderInterface, Us
      * Overwritten to fetch preferences when using the Profile controller actions.
      * Depends on the query, some magic mechanisms like the ParamConverter will use this method to fetch the user.
      */
-    public function findOneBy(array $criteria, array $orderBy = null): ?object
+    public function findOneBy(array $criteria, ?array $orderBy = null): ?object
     {
         if (\count($criteria) === 1 && isset($criteria['username']) && \is_string($criteria['username'])) {
             return $this->loadUserByIdentifier($criteria['username']);

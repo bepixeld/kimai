@@ -9,22 +9,24 @@
 
 namespace App\Tests\Invoice\Renderer;
 
+use App\Invoice\Renderer\AbstractTwigRenderer;
 use App\Invoice\Renderer\TwigRenderer;
 use App\Model\InvoiceDocument;
+use App\Tests\TwigAppVariableTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Finder\Finder;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 
-/**
- * @covers \App\Invoice\Renderer\AbstractTwigRenderer
- * @covers \App\Invoice\Renderer\TwigRenderer
- * @group integration
- */
+#[CoversClass(AbstractTwigRenderer::class)]
+#[CoversClass(TwigRenderer::class)]
+#[Group('integration')]
 class TwigRendererTest extends KernelTestCase
 {
     use RendererTestTrait;
+    use TwigAppVariableTrait;
 
     public function testSupports(): void
     {
@@ -45,11 +47,8 @@ class TwigRendererTest extends KernelTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+
+        $this->prepareTwigAppVariable();
 
         /** @var FilesystemLoader $loader */
         $loader = $twig->getLoader();
@@ -58,7 +57,7 @@ class TwigRendererTest extends KernelTestCase
         $sut = new TwigRenderer($twig);
 
         $model = $this->getInvoiceModel();
-        $model->getTemplate()?->setLanguage('de');
+        $model->getTemplate()->setLanguage('de');
 
         $document = $this->getInvoiceDocument('timesheet.html.twig');
         $response = $sut->render($document, $model);
@@ -84,42 +83,90 @@ class TwigRendererTest extends KernelTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+
+        $this->prepareTwigAppVariable();
 
         /** @var FilesystemLoader $loader */
         $loader = $twig->getLoader();
-        $loader->addPath($this->getInvoiceTemplatePath(), 'invoice');
-
-        $dirs = [
-            __DIR__ . '/../../../templates/invoice/renderer/',
-            __DIR__ . '/../../../var/invoices/',
-            __DIR__ . '/../../../var/invoices_customer/',
-            __DIR__ . '/../../../var/invoices_old/',
-        ];
 
         $files = [];
+
+        $dirs = [
+            realpath($this->getInvoiceTemplatePath()),
+            realpath(__DIR__ . '/../templates/'),
+            realpath(__DIR__ . '/../../../var/invoices/'),
+        ];
+
         foreach ($dirs as $dir) {
-            if (!is_dir($dir)) {
+            if ($dir === false || !is_dir($dir)) {
                 continue;
             }
-            $dir = realpath($dir);
-            $loader->addPath($dir . '/', 'invoice');
-            $found = glob($dir . '/*.html.twig');
-            if ($found !== false) {
-                $files = array_merge($files, $found);
+
+            $finder = new Finder();
+            $finder
+                ->in($dir)
+                ->name('*.html.twig')
+                ->sortByName()
+                ->files();
+
+            foreach ($finder->getIterator() as $splFile) {
+                $filename = $splFile->getRealPath();
+                if ($filename === false) {
+                    continue;
+                }
+                $dir = \dirname($filename) . '/';
+                if (!\array_key_exists($dir, $files)) {
+                    $loader->addPath($dir . '/', 'invoice');
+                }
+                $files[$dir][] = $filename;
             }
         }
 
+        // search for custom templates, that shall not be shipped
+        $dirs = [
+            realpath(__DIR__ . '/../../../var/templates/'),
+        ];
+
+        foreach ($dirs as $dir) {
+            if ($dir === false || !is_dir($dir)) {
+                continue;
+            }
+
+            $finder = new Finder();
+            $finder
+                ->in($dir)
+                ->name('*.html.twig')
+                ->path('invoice-tpl/')
+                ->sortByName()
+                ->files();
+
+            foreach ($finder->getIterator() as $splFile) {
+                $filename = $splFile->getRealPath();
+                if ($filename === false) {
+                    continue;
+                }
+                $dir = \dirname($filename) . '/';
+                if (!\array_key_exists($dir, $files)) {
+                    $loader->addPath($dir . '/', 'invoice');
+                }
+                $files[$dir][] = $filename;
+            }
+        }
+
+        $allFiles = [];
+
+        foreach ($files as $templates) {
+            foreach ($templates as $filename) {
+                $allFiles[] = $filename;
+            }
+        }
+
+        self::assertGreaterThanOrEqual(2, \count($allFiles));
+
         $sut = new TwigRenderer($twig);
-
         $model = $this->getInvoiceModel();
-        $model->getTemplate()?->setLanguage('de');
 
-        foreach ($files as $filename) {
+        foreach ($allFiles as $filename) {
             $document = new InvoiceDocument(new \SplFileInfo($filename));
 
             $response = $sut->render($document, $model);

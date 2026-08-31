@@ -10,21 +10,25 @@
 namespace App\Tests\Export\Renderer;
 
 use App\Export\Base\PDFRenderer;
+use App\Export\Base\RendererTrait;
 use App\Pdf\HtmlToPdfConverter;
 use App\Pdf\MPdfConverter;
+use App\Pdf\PdfRendererTrait;
 use App\Project\ProjectStatisticService;
 use App\Tests\Mocks\FileHelperFactory;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use App\Tests\TwigAppVariableTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use Twig\Environment;
 
-/**
- * @covers \App\Export\Base\PDFRenderer
- * @covers \App\Export\Base\RendererTrait
- * @group integration
- */
+#[CoversClass(PDFRendererTrait::class)]
+#[CoversClass(RendererTrait::class)]
+#[CoversClass(PDFRenderer::class)]
+#[Group('integration')]
 class PdfRendererTest extends AbstractRendererTestCase
 {
+    use TwigAppVariableTrait;
+
     public function testConfiguration(): void
     {
         $sut = new PDFRenderer(
@@ -47,14 +51,11 @@ class PdfRendererTest extends AbstractRendererTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
         /** @var string $cacheDir */
         $cacheDir = $kernel->getContainer()->getParameter('kernel.cache_dir');
         $converter = new MPdfConverter((new FileHelperFactory($this))->create(), $cacheDir);
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+
+        $this->prepareTwigAppVariable();
 
         $sut = new PDFRenderer($twig, $converter, $this->createMock(ProjectStatisticService::class));
 
@@ -71,14 +72,11 @@ class PdfRendererTest extends AbstractRendererTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
         /** @var string $cacheDir */
         $cacheDir = $kernel->getContainer()->getParameter('kernel.cache_dir');
         $converter = new MPdfConverter((new FileHelperFactory($this))->create(), $cacheDir);
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+
+        $this->prepareTwigAppVariable();
 
         $sut = new PDFRenderer($twig, $converter, $this->createMock(ProjectStatisticService::class));
 

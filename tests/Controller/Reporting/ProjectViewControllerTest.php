@@ -15,16 +15,34 @@ use App\Tests\DataFixtures\ActivityFixtures;
 use App\Tests\DataFixtures\CustomerFixtures;
 use App\Tests\DataFixtures\ProjectFixtures;
 use App\Tests\DataFixtures\TimesheetFixtures;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-/**
- * @group integration
- */
+#[Group('integration')]
 class ProjectViewControllerTest extends AbstractControllerBaseTestCase
 {
     public function testReportIsSecure(): void
     {
         $this->assertUrlIsSecured('/reporting/project_view');
+    }
+
+    public function testReportExportIsSecure(): void
+    {
+        $this->assertUrlIsSecured('/reporting/project_view/export');
+    }
+
+    /**
+     * The export route shares its dataset with the report and must therefore be
+     * protected by the same permissions, see GHSA-pvc4-crg3-gj44.
+     */
+    public function testReportExportIsSecureForRole(): void
+    {
+        $this->assertUrlIsSecuredForRole(User::ROLE_USER, '/reporting/project_view/export');
+    }
+
+    public function testReportIsSecureForRole(): void
+    {
+        $this->assertUrlIsSecuredForRole(User::ROLE_USER, '/reporting/project_view');
     }
 
     public function testReport(): void

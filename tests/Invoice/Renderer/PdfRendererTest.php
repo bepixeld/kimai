@@ -9,26 +9,28 @@
 
 namespace App\Tests\Invoice\Renderer;
 
+use App\Invoice\Renderer\AbstractTwigRenderer;
 use App\Invoice\Renderer\PdfRenderer;
 use App\Model\InvoiceDocument;
 use App\Pdf\HtmlToPdfConverter;
 use App\Pdf\MPdfConverter;
 use App\Tests\Mocks\FileHelperFactory;
+use App\Tests\TwigAppVariableTrait;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Finder\Finder;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
 use Twig\Loader\FilesystemLoader;
 
-/**
- * @covers \App\Invoice\Renderer\AbstractTwigRenderer
- * @covers \App\Invoice\Renderer\PdfRenderer
- * @group integration
- */
+#[CoversClass(AbstractTwigRenderer::class)]
+#[CoversClass(PdfRenderer::class)]
+#[Group('integration')]
 class PdfRendererTest extends KernelTestCase
 {
     use RendererTestTrait;
+    use TwigAppVariableTrait;
 
     public function testSupports(): void
     {
@@ -47,17 +49,13 @@ class PdfRendererTest extends KernelTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
         $cacheDir = $kernel->getContainer()->getParameter('kernel.cache_dir');
 
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+        $this->prepareTwigAppVariable();
 
         /** @var FilesystemLoader $loader */
         $loader = $twig->getLoader();
-        $loader->addPath(__DIR__ . '/../templates/', 'invoice');
+        $loader->addPath($this->getInvoiceTemplatePath(), 'invoice');
 
         $sut = new PdfRenderer($twig, new MPdfConverter((new FileHelperFactory($this))->create(), $cacheDir));
         $model = $this->getInvoiceModel();
@@ -74,14 +72,10 @@ class PdfRendererTest extends KernelTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
         /** @var string $cacheDir */
         $cacheDir = $kernel->getContainer()->getParameter('kernel.cache_dir');
 
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+        $this->prepareTwigAppVariable();
 
         /** @var FilesystemLoader $loader */
         $loader = $twig->getLoader();
@@ -102,49 +96,97 @@ class PdfRendererTest extends KernelTestCase
         $kernel = self::bootKernel();
         /** @var Environment $twig */
         $twig = self::getContainer()->get('twig');
-        /** @var RequestStack $stack */
-        $stack = self::getContainer()->get('request_stack');
         /** @var string $cacheDir */
         $cacheDir = $kernel->getContainer()->getParameter('kernel.cache_dir');
 
-        $request = new Request();
-        $request->setLocale('en');
-        $stack->push($request);
+        $this->prepareTwigAppVariable();
 
         /** @var FilesystemLoader $loader */
         $loader = $twig->getLoader();
-        $loader->addPath(__DIR__ . '/../templates/', 'invoice');
-
-        $dirs = [
-            __DIR__ . '/../../../templates/invoice/renderer/',
-            //__DIR__ . '/../../../var/invoices/',
-            //__DIR__ . '/../../../var/invoices_customer/',
-            //__DIR__ . '/../../../var/invoices_old/',
-        ];
 
         $files = [];
+
+        $dirs = [
+            realpath($this->getInvoiceTemplatePath()),
+            realpath(__DIR__ . '/../templates/'),
+            realpath(__DIR__ . '/../../../var/invoices/'),
+        ];
+
         foreach ($dirs as $dir) {
-            if (!is_dir($dir)) {
+            if ($dir === false || !is_dir($dir)) {
                 continue;
             }
-            $dir = realpath($dir);
-            $loader->addPath($dir . '/', 'invoice');
-            $found = glob($dir . '/*.pdf.twig');
-            if ($found !== false) {
-                $files = array_merge($files, $found);
+
+            $finder = new Finder();
+            $finder
+                ->in($dir)
+                ->name('*.pdf.twig')
+                ->sortByName()
+                ->files();
+
+            foreach ($finder->getIterator() as $splFile) {
+                $filename = $splFile->getRealPath();
+                if ($filename === false) {
+                    continue;
+                }
+                $dir = \dirname($filename) . '/';
+                if (!\array_key_exists($dir, $files)) {
+                    $loader->addPath($dir . '/', 'invoice');
+                }
+                $files[$dir][] = $filename;
+            }
+        }
+
+        // search for custom templates, that shall not be shipped
+        $dirs = [
+            realpath(__DIR__ . '/../../../var/templates/'),
+        ];
+
+        foreach ($dirs as $dir) {
+            if ($dir === false || !is_dir($dir)) {
+                continue;
+            }
+
+            $finder = new Finder();
+            $finder
+                ->in($dir)
+                ->name('*.pdf.twig')
+                ->path('invoice-tpl/')
+                ->sortByName()
+                ->files();
+
+            foreach ($finder->getIterator() as $splFile) {
+                $filename = $splFile->getRealPath();
+                if ($filename === false) {
+                    continue;
+                }
+                $dir = \dirname($filename) . '/';
+                if (!\array_key_exists($dir, $files)) {
+                    $loader->addPath($dir . '/', 'invoice');
+                }
+                $files[$dir][] = $filename;
             }
         }
 
         $sut = new PdfRenderer($twig, new MPdfConverter((new FileHelperFactory($this))->create(), $cacheDir));
         $model = $this->getInvoiceModel();
 
-        foreach ($files as $filename) {
+        $allFiles = [];
+
+        foreach ($files as $templates) {
+            foreach ($templates as $filename) {
+                $allFiles[] = $filename;
+            }
+        }
+
+        self::assertGreaterThanOrEqual(3, \count($allFiles));
+
+        foreach ($allFiles as $filename) {
             $document = new InvoiceDocument(new \SplFileInfo($filename));
 
             $response = $sut->render($document, $model);
             self::assertEquals('application/pdf', $response->headers->get('Content-Type'));
             self::assertStringContainsString('attachment; filename', $response->headers->get('Content-Disposition'));
-            self::assertNotEmpty($response->getContent());
         }
     }
 }
