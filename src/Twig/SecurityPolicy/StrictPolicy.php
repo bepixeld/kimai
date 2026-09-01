@@ -48,6 +48,8 @@ final class StrictPolicy implements SecurityPolicyInterface
         'create_date', 'month_names', 'locale_format',
         // Twig/Extensions.php
         'class_name'
+        //bepixeld block
+        , 'block'
     ];
     /** @var string[] */
     private array $allowedFilters = [

@@ -2130,6 +2130,10 @@
         <source>reopen</source>
         <target>Wieder öffnen</target>
       </trans-unit>
+      <trans-unit id="bepixeld1" resname="bepixeld.document_title">
+        <source>bepixeld.document_title</source>
+        <target>Stundennachweis</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
