@@ -76,6 +76,7 @@ final class TeamController extends AbstractController
     }
 
     #[Route(path: '/create', name: 'admin_team_create', methods: ['GET', 'POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('create_team')]
     public function createTeam(Request $request): Response
     {
@@ -85,6 +86,7 @@ final class TeamController extends AbstractController
     }
 
     #[Route(path: '/{id}/duplicate', name: 'team_duplicate', methods: ['GET', 'POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('create_team')]
     #[IsGranted('edit', 'team')]
     public function duplicateTeam(Team $team, Request $request): Response
@@ -105,6 +107,7 @@ final class TeamController extends AbstractController
     }
 
     #[Route(path: '/{id}/edit', name: 'admin_team_edit', methods: ['GET', 'POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('edit', 'team')]
     public function editAction(Team $team, Request $request): Response
     {
@@ -112,6 +115,7 @@ final class TeamController extends AbstractController
     }
 
     #[Route(path: '/{id}/edit_member', name: 'admin_team_member', methods: ['GET', 'POST'])]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('edit', 'team')]
     public function editMemberAction(Team $team, Request $request): Response
     {
@@ -167,7 +171,12 @@ final class TeamController extends AbstractController
                 $this->flashSuccess('action.update.success');
 
                 if ($create) {
-                    return $this->redirectToRouteAfterCreate('admin_team_edit', ['id' => $team->getId()]);
+                    // a really weird combination of permissions makes this possible
+                    if ($this->isGranted('edit', $team)) {
+                        return $this->redirectToRouteAfterCreate('admin_team_edit', ['id' => $team->getId()]);
+                    }
+
+                    return $this->redirectToRoute('admin_team');
                 }
 
                 return $this->redirectToRoute('admin_team_edit', ['id' => $team->getId()]);
@@ -182,7 +191,6 @@ final class TeamController extends AbstractController
                     'label' => false,
                     'multiple' => true,
                     'expanded' => true,
-                    'query_builder_for_user' => false,
                 ]);
 
             $projectForm = $this->createFormWithName('team_project_form', FormType::class, $team)
@@ -190,7 +198,6 @@ final class TeamController extends AbstractController
                     'label' => false,
                     'multiple' => true,
                     'expanded' => true,
-                    'query_builder_for_user' => false,
                 ]);
         }
 

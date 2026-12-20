@@ -15,19 +15,24 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Traversable;
 
+/**
+ * @template T
+ */
 final class DataTable implements \Countable, \IteratorAggregate
 {
+    /** @var Pagination<T>|null */
     private ?Pagination $pagination = null;
     private ?FormInterface $searchForm = null;
-    /**
-     * @var FormInterface<MultiUpdateTableDTO>|null
-     */
+    /** @var FormInterface<MultiUpdateTableDTO>|null */
     private ?FormInterface $batchForm = null;
     private array $columns = [];
     private array $reloadEvents = [];
+    /** @var array<string, mixed> */
+    private array $options = [];
     private bool $configuration = true;
     private bool $sticky = true;
     private ?string $paginationRoute = null;
+    private ?string $title = null;
 
     public function __construct(
         private readonly string $tableName,
@@ -41,16 +46,25 @@ final class DataTable implements \Countable, \IteratorAggregate
         return $this->pagination !== null && $this->pagination->count() > 0;
     }
 
+    /**
+     * @return Pagination<T>|null
+     */
     public function getResults(): ?iterable
     {
         return $this->pagination;
     }
 
+    /**
+     * @return Pagination<T>|null
+     */
     public function getPagination(): ?Pagination
     {
         return $this->pagination;
     }
 
+    /**
+     * @param Pagination<T>|null $pagination
+     */
     public function setPagination(?Pagination $pagination): void
     {
         $this->pagination = $pagination;
@@ -163,6 +177,9 @@ final class DataTable implements \Countable, \IteratorAggregate
         $this->paginationRoute = $paginationRoute;
     }
 
+    /**
+     * @return array{columnConfig: bool, sticky: bool, ...<string, mixed>}
+     */
     public function getOptions(): array
     {
         $options = [
@@ -170,11 +187,26 @@ final class DataTable implements \Countable, \IteratorAggregate
             'sticky' => $this->sticky,
         ];
 
+        if ($this->title !== null) {
+            $options['title'] = $this->title;
+        }
+
         if (\count($this->reloadEvents) > 0) {
             $options['reload'] = $this->getReloadEvents();
         }
 
-        return $options;
+        return array_merge($this->options, $options);
+    }
+
+    /**
+     * Supported options:
+     * - marginTop: int
+     * - sticky: bool
+     * - title: string
+     */
+    public function setOption(string $name, mixed $value): void
+    {
+        $this->options[$name] = $value;
     }
 
     public function getReloadEvents(): string
@@ -200,9 +232,23 @@ final class DataTable implements \Countable, \IteratorAggregate
         $this->sticky = $sticky;
     }
 
+    public function getTitle(): ?string
+    {
+        return $this->title;
+    }
+
+    public function setTitle(?string $title): void
+    {
+        $this->title = $title;
+    }
+
     public function getIterator(): Traversable
     {
-        return $this->pagination?->getIterator();
+        if ($this->pagination === null) {
+            throw new \Exception('Must call setPagination() before getIterator()');
+        }
+
+        return $this->pagination->getIterator();
     }
 
     public function count(): int

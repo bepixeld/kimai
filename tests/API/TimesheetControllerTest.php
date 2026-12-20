@@ -10,6 +10,8 @@
 namespace App\Tests\API;
 
 use App\API\BaseApiController;
+use App\API\TimesheetController;
+use App\DataFixtures\UserFixtures;
 use App\Entity\Activity;
 use App\Entity\Customer;
 use App\Entity\Project;
@@ -22,6 +24,7 @@ use App\Entity\TimesheetMeta;
 use App\Entity\User;
 use App\Tests\DataFixtures\TimesheetFixtures;
 use App\Tests\Mocks\TimesheetTestMetaFieldSubscriberMock;
+use App\Tests\Mocks\TimesheetTestUrlMetaFieldSubscriberMock;
 use App\Timesheet\DateTimeFactory;
 use App\User\PermissionService;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -812,8 +815,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d H:m:0'),
+            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
             'description' => 'foo',
             'fixedRate' => 2016,
             'hourlyRate' => 127,
@@ -843,8 +846,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d H:m:0'),
+            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
             'description' => 'foo',
             'fixedRate' => 2016,
             'hourlyRate' => 127,
@@ -880,8 +883,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
             'activity' => 1,
             'project' => 1,
             'user' => $user->getId(),
-            'begin' => ($dateTime->createDateTime('- 8 hours'))->format('Y-m-d H:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d H:m:0'),
+            'begin' => ($dateTime->createDateTime('- 8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -927,8 +930,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => $activity->getId(),
             'project' => $project->getId(),
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m:s'),
-            'end' => (new \DateTime())->format('Y-m-d H:m:s'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i:s'),
+            'end' => (new \DateTime())->format('Y-m-d H:i:s'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -954,8 +957,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $em->persist($project);
 
         $data = [
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m:s'),
-            'end' => (new \DateTime())->format('Y-m-d H:m:s'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i:s'),
+            'end' => (new \DateTime())->format('Y-m-d H:i:s'),
             'project' => $project->getId(),
             'activity' => 99,
         ];
@@ -977,8 +980,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $em->flush();
 
         $data = [
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m:s'),
-            'end' => (new \DateTime())->format('Y-m-d H:m:s'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i:s'),
+            'end' => (new \DateTime())->format('Y-m-d H:i:s'),
             'project' => 99,
             'activity' => $activity->getId(),
         ];
@@ -1047,8 +1050,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => $activity->getId(),
             'project' => $project->getId(),
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m'),
-            'end' => (new \DateTime())->format('Y-m-d H:m'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i'),
+            'end' => (new \DateTime())->format('Y-m-d H:i'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -1079,8 +1082,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => $activity->getId(),
             'project' => $project->getId(),
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m'),
-            'end' => (new \DateTime())->format('Y-m-d H:m'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i'),
+            'end' => (new \DateTime())->format('Y-m-d H:i'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -1119,8 +1122,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => $activity->getId(),
             'project' => $project->getId(),
-            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:m'),
-            'end' => (new \DateTime())->format('Y-m-d H:m'),
+            'begin' => (new \DateTime('- 8 hours'))->format('Y-m-d H:i'),
+            'end' => (new \DateTime())->format('Y-m-d H:i'),
             'description' => 'foo',
             'billable' => true,
         ];
@@ -1143,12 +1146,15 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
     {
         return [
             ['duration_fixed_begin', User::ROLE_USER, false],
+            ['duration_fixed_begin', User::ROLE_TEAMLEAD, true],
             ['duration_fixed_begin', User::ROLE_ADMIN, true],
             ['duration_fixed_begin', User::ROLE_SUPER_ADMIN, true],
             ['punch', User::ROLE_USER, false],
+            ['punch', User::ROLE_TEAMLEAD, true],
             ['punch', User::ROLE_ADMIN, true],
             ['punch', User::ROLE_SUPER_ADMIN, true],
             ['default', User::ROLE_USER, true],
+            ['default', User::ROLE_TEAMLEAD, true],
             ['default', User::ROLE_ADMIN, true],
             ['default', User::ROLE_SUPER_ADMIN, true]
         ];
@@ -1163,8 +1169,47 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d H:m:0'),
+            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
+            'description' => 'foo',
+        ];
+        $json = json_encode($data);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets', 'POST', [], $json);
+        $response = $client->getResponse();
+
+        if ($showTimes) {
+            self::assertTrue($response->isSuccessful());
+        } else {
+            $this->assertApiCallValidationError($response, [], true, [], [], ['begin', 'end']);
+        }
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: string, 2: bool}>
+     */
+    public static function getTrackingModePermissionTestData(): array
+    {
+        return [
+            ['duration_fixed_begin', 'view_other_timesheet', false],
+            ['duration_fixed_begin', 'edit_other_timesheet', true],
+            ['punch', 'view_other_timesheet', false],
+            ['punch', 'edit_other_timesheet', true],
+        ];
+    }
+
+    #[DataProvider('getTrackingModePermissionTestData')]
+    public function testCreateActionWithTrackingModeRequiresEditOtherTimesheet(string $trackingMode, string $permission, bool $showTimes): void
+    {
+        $dateTime = new DateTimeFactory(new \DateTimeZone(self::TEST_TIMEZONE));
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->grantPermissions(User::ROLE_USER, 'TEST_API_TIMES', [$permission]);
+        $this->setSystemConfiguration('timesheet.mode', $trackingMode);
+        $data = [
+            'activity' => 1,
+            'project' => 1,
+            'begin' => ($dateTime->createDateTime('-8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -1187,8 +1232,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => ($dateTime->createDateTime('- 7 hours'))->format('Y-m-d\TH:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d\TH:m:0'),
+            'begin' => ($dateTime->createDateTime('- 7 hours'))->format('Y-m-d\TH:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d\TH:i:00'),
             'description' => 'foo',
             'billable' => false,
         ];
@@ -1268,8 +1313,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => (new \DateTime('- 7 hours'))->format('Y-m-d\TH:m:s'),
-            'end' => (new \DateTime())->format('Y-m-d\TH:m:s'),
+            'begin' => (new \DateTime('- 7 hours'))->format('Y-m-d\TH:i:s'),
+            'end' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'description' => 'foo',
             'exported' => true,
         ];
@@ -1278,6 +1323,77 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $this->request($client, '/api/timesheets/' . $timesheets[0]->getId(), 'PATCH', [], $json);
         $response = $client->getResponse();
         $this->assertApiResponseAccessDenied($response);
+    }
+
+    /**
+     * A ROLE_USER who was made teamlead of a team (membership flag, not the
+     * ROLE_TEAMLEAD role) holds neither create_other_timesheet nor
+     * edit_other_timesheet => do not allow to change the user of his own timesheet.
+     */
+    public function testPatchActionRejectsUserChangeForTeamleadFlaggedUserWithoutOtherTimesheetPermission(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $em = $this->getEntityManager();
+        $attacker = $this->getUserByRole(User::ROLE_USER);
+        $victim = $this->getUserByRole(User::ROLE_TEAMLEAD);
+
+        $team = new Team('timesheet-patch-user-flag');
+        $team->addTeamlead($attacker);
+        $team->addUser($victim);
+        $em->persist($team);
+        $em->flush();
+
+        $project = $em->getRepository(Project::class)->find(1);
+        self::assertInstanceOf(Project::class, $project);
+        $activity = $em->getRepository(Activity::class)->find(1);
+        self::assertInstanceOf(Activity::class, $activity);
+
+        $timesheet = $this->persistFinishedTimesheet($attacker, $project, $activity, 'patch-user-flag');
+        $timesheetId = $timesheet->getId();
+        self::assertNotNull($timesheetId);
+
+        $json = json_encode(['user' => $victim->getId()]);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheetId, 'PATCH', [], $json);
+        $this->assertApiCallValidationError($client->getResponse(), [], true, [], [], ['user']);
+
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheetId);
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertSame($attacker->getId(), $reloaded->getUser()?->getId());
+    }
+
+    public function testPatchActionAllowsUserChangeForTeamleadOfOwnerTeam(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $em = $this->getEntityManager();
+        $teamlead = $this->getUserByRole(User::ROLE_TEAMLEAD);
+        $member = $this->getUserByRole(User::ROLE_USER);
+
+        $team = new Team('timesheet-patch-user-teamlead');
+        $team->addTeamlead($teamlead);
+        $team->addUser($member);
+        $em->persist($team);
+        $em->flush();
+
+        $project = $em->getRepository(Project::class)->find(1);
+        self::assertInstanceOf(Project::class, $project);
+        $activity = $em->getRepository(Activity::class)->find(1);
+        self::assertInstanceOf(Activity::class, $activity);
+
+        $timesheet = $this->persistFinishedTimesheet($teamlead, $project, $activity, 'patch-user-teamlead');
+        $timesheetId = $timesheet->getId();
+        self::assertNotNull($timesheetId);
+
+        $json = json_encode(['user' => $member->getId()]);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheetId, 'PATCH', [], $json);
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheetId);
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertSame($member->getId(), $reloaded->getUser()?->getId());
     }
 
     public function testPatchActionWithUnknownTimesheet(): void
@@ -1293,8 +1409,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 10,
             'project' => 1,
-            'begin' => (new \DateTime())->format('Y-m-d H:m'),
-            'end' => (new \DateTime('-1 day'))->format('Y-m-d H:m'),
+            'begin' => (new \DateTime())->format('Y-m-d H:i'),
+            'end' => (new \DateTime('-1 day'))->format('Y-m-d H:i'),
             'description' => 'foo',
         ];
         $json = json_encode($data);
@@ -1393,6 +1509,54 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
 
         $this->request($client, '/api/timesheets/' . $id, 'DELETE');
         self::assertTrue($client->getResponse()->isSuccessful());
+    }
+
+    /**
+     * @param array<string, int|string> $parameters
+     */
+    #[DataProvider('getInvalidPaginationParameters')]
+    public function testGetCollectionWithInvalidPagination(array $parameters): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->assertInvalidPaginationIsRejected($client, '/api/timesheets', $parameters);
+    }
+
+    /**
+     * @param array<string, int> $parameters
+     */
+    #[DataProvider('getFallbackPaginationParameters')]
+    public function testGetCollectionWithFallbackPagination(array $parameters, int $page, int $pageSize): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->assertPaginationFallback($client, '/api/timesheets', $parameters, $page, $pageSize);
+    }
+
+    /**
+     * @return array<string, array{0: int|string}>
+     */
+    public static function getInvalidRecentSizes(): array
+    {
+        return [
+            'negative' => [-1],
+            'non-numeric' => ['abc'],
+        ];
+    }
+
+    #[DataProvider('getInvalidRecentSizes')]
+    public function testGetRecentActionWithInvalidSize(int|string $size): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->request($client, '/api/timesheets/recent', 'GET', ['size' => $size]);
+        self::assertEquals(Response::HTTP_BAD_REQUEST, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * Sizes above the maximum are accepted for backward compatibility and reduced to the maximum.
+     */
+    public function testGetRecentActionWithSizeAboveMaximum(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->assertAccessIsGranted($client, '/api/timesheets/recent', 'GET', ['size' => TimesheetController::RECENT_ACTIVITIES_MAX_SIZE + 1]);
     }
 
     public function testGetRecentAction(): void
@@ -1667,6 +1831,55 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         self::assertEmpty($timesheet->getTags());
     }
 
+    #[DataProvider('getTrackingModeTestData')]
+    public function testRestartActionWithBeginAndTrackingMode(string $trackingMode, string $user, bool $allowBegin): void
+    {
+        $client = $this->getClientForAuthenticatedUser($user);
+        $this->setSystemConfiguration('timesheet.mode', $trackingMode);
+        $timesheets = $this->importFixtureForUser($user);
+        $id = $timesheets[0]->getId();
+
+        $begin = new \DateTime('2019-11-27 13:55:00');
+        $this->request($client, '/api/timesheets/' . $id . '/restart', 'PATCH', ['begin' => $begin->format(BaseApiController::DATE_FORMAT_PHP)]);
+
+        if ($allowBegin) {
+            self::assertTrue($client->getResponse()->isSuccessful());
+        } else {
+            $this->assertApiResponseAccessDenied($client->getResponse());
+        }
+    }
+
+    #[DataProvider('getTrackingModePermissionTestData')]
+    public function testRestartActionWithBeginRequiresEditOtherTimesheet(string $trackingMode, string $permission, bool $allowBegin): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $this->grantPermissions(User::ROLE_USER, 'TEST_API_TIMES', [$permission]);
+        $this->setSystemConfiguration('timesheet.mode', $trackingMode);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+
+        $begin = new \DateTime('2019-11-27 13:55:00');
+        $this->request($client, '/api/timesheets/' . $id . '/restart', 'PATCH', ['begin' => $begin->format(BaseApiController::DATE_FORMAT_PHP)]);
+
+        if ($allowBegin) {
+            self::assertTrue($client->getResponse()->isSuccessful());
+        } else {
+            $this->assertApiResponseAccessDenied($client->getResponse());
+        }
+    }
+
+    #[DataProvider('getTrackingModeTestData')]
+    public function testRestartActionWithoutBeginAndTrackingMode(string $trackingMode, string $user): void
+    {
+        $client = $this->getClientForAuthenticatedUser($user);
+        $this->setSystemConfiguration('timesheet.mode', $trackingMode);
+        $timesheets = $this->importFixtureForUser($user);
+        $id = $timesheets[0]->getId();
+
+        $this->request($client, '/api/timesheets/' . $id . '/restart', 'PATCH');
+        self::assertTrue($client->getResponse()->isSuccessful());
+    }
+
     public function testRestartActionWithCopyData(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
@@ -1747,8 +1960,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $data = [
             'activity' => 1,
             'project' => 1,
-            'begin' => ($dateTime->createDateTime('- 8 hours'))->format('Y-m-d H:m:0'),
-            'end' => ($dateTime->createDateTime())->format('Y-m-d H:m:0'),
+            'begin' => ($dateTime->createDateTime('- 8 hours'))->format('Y-m-d H:i:00'),
+            'end' => ($dateTime->createDateTime())->format('Y-m-d H:i:00'),
             'description' => 'foo',
             'fixedRate' => 2016,
             'hourlyRate' => 127
@@ -1920,6 +2133,18 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         ]);
     }
 
+    public function testMetaActionThrowsExceptionOnNonScalarName(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+
+        $this->assertExceptionForMethod($client, '/api/timesheets/' . $id . '/meta', 'PATCH', ['name' => ['X'], 'value' => 'X'], [
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
+        ]);
+    }
+
     public function testMetaActionThrowsExceptionOnMissingValue(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
@@ -1927,8 +2152,8 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $id = $timesheets[0]->getId();
 
         $this->assertExceptionForMethod($client, '/api/timesheets/' . $id . '/meta', 'PATCH', ['name' => 'X'], [
-            'code' => Response::HTTP_NOT_FOUND,
-            'message' => 'Not Found'
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
         ]);
     }
 
@@ -1942,6 +2167,80 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
             'code' => Response::HTTP_NOT_FOUND,
             'message' => 'Not Found'
         ]);
+    }
+
+    #[DataProvider('getInternalMetaFieldNames')]
+    public function testMetaActionCannotChangeInternalField(string $name): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+
+        $em = $this->getEntityManager();
+        $timesheet = $em->getRepository(Timesheet::class)->find($id);
+        self::assertInstanceOf(Timesheet::class, $timesheet);
+        $timesheet->setMetaField((new TimesheetMeta())->setName($name)->setValue('original'));
+        $em->persist($timesheet);
+        $em->flush();
+        $em->clear();
+
+        $this->assertExceptionForMethod($client, '/api/timesheets/' . $id . '/meta', 'PATCH', ['name' => $name, 'value' => 'changed'], [
+            'code' => Response::HTTP_FORBIDDEN,
+            'message' => 'Forbidden'
+        ]);
+
+        $em->clear();
+        $timesheet = $em->getRepository(Timesheet::class)->find($id);
+        self::assertInstanceOf(Timesheet::class, $timesheet);
+        self::assertSame('original', $timesheet->getMetaField($name)?->getValue());
+    }
+
+    public function testMetaActionThrowsAccessDeniedOnUnknownInternalField(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+
+        $this->assertExceptionForMethod($client, '/api/timesheets/' . $id . '/meta', 'PATCH', ['name' => '_unknown', 'value' => 'Y'], [
+            'code' => Response::HTTP_FORBIDDEN,
+            'message' => 'Forbidden'
+        ]);
+    }
+
+    public function testMetaActionRejectsUnsafeUrl(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new TimesheetTestUrlMetaFieldSubscriberMock());
+
+        $json = json_encode(['name' => 'homepage', 'value' => 'javascript://%0Aalert(1)']);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $id . '/meta', 'PATCH', [], $json);
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['homepage']);
+    }
+
+    public function testMetaActionRejectsNonScalarValue(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER);
+        $id = $timesheets[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new TimesheetTestUrlMetaFieldSubscriberMock());
+
+        $json = json_encode(['name' => 'homepage', 'value' => ['https://www.kimai.org']]);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $id . '/meta', 'PATCH', [], $json);
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['homepage']);
     }
 
     public function testMetaAction(): void
@@ -2485,5 +2784,264 @@ class TimesheetControllerTest extends APIControllerBaseTestCase
         $em->flush();
 
         return $timesheet;
+    }
+
+    /**
+     * @return array{0: Project, 1: Activity}
+     */
+    private function createLockedProjectFixture(string $suffix, ?string $lockedUntil): array
+    {
+        $em = $this->getEntityManager();
+
+        $customer = new Customer('locked customer ' . $suffix);
+        $customer->setCountry('DE');
+        $customer->setCurrency('EUR');
+        $customer->setTimezone(self::TEST_TIMEZONE);
+        $customer->setVisible(true);
+        $em->persist($customer);
+
+        $project = new Project();
+        $project->setName('locked project ' . $suffix);
+        $project->setCustomer($customer);
+        $project->setVisible(true);
+        if ($lockedUntil !== null) {
+            $project->setLockedUntil(new \DateTimeImmutable($lockedUntil, new \DateTimeZone(self::TEST_TIMEZONE)));
+        }
+        $em->persist($project);
+
+        $activity = new Activity();
+        $activity->setName('locked activity ' . $suffix);
+        $activity->setProject($project);
+        $activity->setVisible(true);
+        $em->persist($activity);
+
+        $em->flush();
+
+        return [$project, $activity];
+    }
+
+    private function persistTimesheetForProject(User $owner, Project $project, Activity $activity, string $begin, ?string $end): Timesheet
+    {
+        $timesheet = new Timesheet();
+        $timesheet->setUser($owner);
+        $timesheet->setProject($project);
+        $timesheet->setActivity($activity);
+        $timesheet->setBegin(new \DateTime($begin, new \DateTimeZone(self::TEST_TIMEZONE)));
+        $timesheet->setDescription('LOCKED_RECORD');
+        if ($end !== null) {
+            $timesheet->setEnd(new \DateTime($end, new \DateTimeZone(self::TEST_TIMEZONE)));
+        }
+
+        $em = $this->getEntityManager();
+        $em->persist($timesheet);
+        $em->flush();
+
+        return $timesheet;
+    }
+
+    public function testPatchIsDeniedForLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('patch', '-1 month');
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', '-2 months +1 hour');
+
+        $json = json_encode(['description' => 'changed']);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'PATCH', [], $json);
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheet->getId());
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertSame('LOCKED_RECORD', $reloaded->getDescription());
+    }
+
+    public function testDeleteIsDeniedForLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('delete', '-1 month');
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', '-2 months +1 hour');
+
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'DELETE');
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        self::assertInstanceOf(Timesheet::class, $em->getRepository(Timesheet::class)->find($timesheet->getId()));
+    }
+
+    public function testDuplicateIsDeniedForLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('duplicate', '-1 month');
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', '-2 months +1 hour');
+
+        $this->request($client, '/api/timesheets/' . $timesheet->getId() . '/duplicate', 'PATCH');
+        $this->assertApiResponseAccessDenied($client->getResponse());
+    }
+
+    public function testStopIsDeniedForLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('stop', '-1 month');
+        // started before the lock date and still running
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', null);
+
+        $this->request($client, '/api/timesheets/' . $timesheet->getId() . '/stop', 'PATCH');
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheet->getId());
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertTrue($reloaded->isRunning(), 'The running record was stopped inside a locked period.');
+    }
+
+    public function testRunningTimesheetCanBeMovedOutOfLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('rebook', '-1 month');
+        // started before the lock date and still running, so it cannot be stopped
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', null);
+
+        // it must stay possible to move it to a date after the lock, otherwise it is stuck forever
+        $dateTime = new DateTimeFactory(new \DateTimeZone(self::TEST_TIMEZONE));
+        $json = json_encode([
+            'begin' => ($dateTime->createDateTime('-2 hours'))->format('Y-m-d\TH:i:s'),
+            'end' => ($dateTime->createDateTime('-1 hour'))->format('Y-m-d\TH:i:s'),
+        ]);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'PATCH', [], $json);
+        self::assertTrue($client->getResponse()->isSuccessful(), (string) $client->getResponse()->getContent());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheet->getId());
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertFalse($reloaded->isRunning());
+        $begin = $reloaded->getBegin();
+        self::assertInstanceOf(\DateTime::class, $begin);
+        self::assertFalse($project->isLockedAtDate($begin));
+    }
+
+    public function testRunningTimesheetCannotBeChangedInsideLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('rebook-fail', '-1 month');
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', null);
+
+        // editing is allowed, but saving is rejected as long as the begin date stays inside the lock
+        $json = json_encode(['description' => 'changed']);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'PATCH', [], $json);
+
+        $this->assertApiCallValidationError($client->getResponse(), []);
+        self::assertStringContainsString('The project is locked until', (string) $client->getResponse()->getContent());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        $reloaded = $em->getRepository(Timesheet::class)->find($timesheet->getId());
+        self::assertInstanceOf(Timesheet::class, $reloaded);
+        self::assertSame('LOCKED_RECORD', $reloaded->getDescription());
+    }
+
+    public function testPostIsRejectedForLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('post', '-1 month');
+
+        $dateTime = new DateTimeFactory(new \DateTimeZone(self::TEST_TIMEZONE));
+        $data = [
+            'activity' => $activity->getId(),
+            'project' => $project->getId(),
+            'begin' => ($dateTime->createDateTime('-2 months'))->format('Y-m-d\TH:i:s'),
+            'end' => ($dateTime->createDateTime('-2 months +1 hour'))->format('Y-m-d\TH:i:s'),
+            'description' => 'must not be created',
+        ];
+        $json = json_encode($data);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets', 'POST', [], $json);
+
+        $this->assertApiCallValidationError($client->getResponse(), []);
+        // the error message names the date up to which the project is locked
+        self::assertStringContainsString('The project is locked until', (string) $client->getResponse()->getContent());
+    }
+
+    public function testPostIsAllowedAfterLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('post-after', '-1 month');
+
+        $dateTime = new DateTimeFactory(new \DateTimeZone(self::TEST_TIMEZONE));
+        $data = [
+            'activity' => $activity->getId(),
+            'project' => $project->getId(),
+            'begin' => ($dateTime->createDateTime('-2 hours'))->format('Y-m-d\TH:i:s'),
+            'end' => ($dateTime->createDateTime('-1 hour'))->format('Y-m-d\TH:i:s'),
+            'description' => 'after the lock',
+        ];
+        $json = json_encode($data);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets', 'POST', [], $json);
+        self::assertTrue($client->getResponse()->isSuccessful(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testPatchCannotMoveRecordIntoLockedProjectPeriod(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('patch-into', '-1 month');
+        // the record itself is not locked, it starts after the lock date
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 hours', '-1 hour');
+
+        $dateTime = new DateTimeFactory(new \DateTimeZone(self::TEST_TIMEZONE));
+        $json = json_encode([
+            'begin' => ($dateTime->createDateTime('-2 months'))->format('Y-m-d\TH:i:s'),
+            'end' => ($dateTime->createDateTime('-2 months +1 hour'))->format('Y-m-d\TH:i:s'),
+        ]);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'PATCH', [], $json);
+
+        $this->assertApiCallValidationError($client->getResponse(), []);
+        // the error message names the date up to which the project is locked
+        self::assertStringContainsString('The project is locked until', (string) $client->getResponse()->getContent());
+    }
+
+    public function testTimesheetOfUnlockedProjectStaysEditable(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $user = $this->getUserByRole(User::ROLE_SUPER_ADMIN);
+        [$project, $activity] = $this->createLockedProjectFixture('unlocked', null);
+        $timesheet = $this->persistTimesheetForProject($user, $project, $activity, '-2 months', '-2 months +1 hour');
+
+        $json = json_encode(['description' => 'changed']);
+        self::assertIsString($json);
+        $this->request($client, '/api/timesheets/' . $timesheet->getId(), 'PATCH', [], $json);
+        self::assertTrue($client->getResponse()->isSuccessful(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testDeleteActionRequiresFullAuthentication(): void
+    {
+        $client = $this->getClientWithRememberedSession(UserFixtures::USERNAME_USER);
+        $timesheets = $this->importFixtureForUser(User::ROLE_USER, 1);
+        $id = $timesheets[0]->getId();
+        self::assertNotNull($id);
+
+        // other write actions are still allowed, the frontend uses them with remembered sessions
+        $this->requestFromFrontend($client, '/api/timesheets/' . $id, 'PATCH', [], (string) json_encode(['description' => 'remembered']));
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        $this->assertRequiresFullAuthentication($client, '/api/timesheets/' . $id, 'DELETE');
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        self::assertNotNull($em->getRepository(Timesheet::class)->find($id), 'the timesheet must not be deleted');
     }
 }

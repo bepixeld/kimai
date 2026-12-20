@@ -9,6 +9,7 @@
 
 namespace App\Tests\API;
 
+use App\DataFixtures\UserFixtures;
 use App\Entity\Customer;
 use App\Entity\Invoice;
 use App\Entity\InvoiceTemplate;
@@ -16,16 +17,20 @@ use App\Entity\Role;
 use App\Entity\RolePermission;
 use App\Entity\Team;
 use App\Entity\User;
+use App\Event\InvoiceStatusChangedEvent;
 use App\Repository\TeamRepository;
 use App\Tests\DataFixtures\InvoiceFixtures;
 use App\Tests\DataFixtures\InvoiceTemplateFixtures;
 use App\Tests\Mocks\InvoiceTestMetaFieldSubscriberMock;
+use App\Tests\Mocks\InvoiceTestUrlMetaFieldSubscriberMock;
 use App\User\PermissionService;
 use App\Utils\FileHelper;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\HttpKernelBrowser;
 
 #[Group('integration')]
 class InvoiceControllerTest extends APIControllerBaseTestCase
@@ -108,6 +113,26 @@ class InvoiceControllerTest extends APIControllerBaseTestCase
         $this->assertPagination($client->getResponse(), 2, 4, 5, 20);
         self::assertIsArray($result[0]);
         self::assertApiResponseTypeStructure('InvoiceCollection', $result[0]);
+    }
+
+    /**
+     * @param array<string, int|string> $parameters
+     */
+    #[DataProvider('getInvalidPaginationParameters')]
+    public function testGetCollectionWithInvalidPagination(array $parameters): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $this->assertInvalidPaginationIsRejected($client, '/api/invoices', $parameters);
+    }
+
+    /**
+     * @param array<string, int> $parameters
+     */
+    #[DataProvider('getFallbackPaginationParameters')]
+    public function testGetCollectionWithFallbackPagination(array $parameters, int $page, int $pageSize): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $this->assertPaginationFallback($client, '/api/invoices', $parameters, $page, $pageSize);
     }
 
     public function testGetEntityIsSecure(): void
@@ -297,6 +322,32 @@ class InvoiceControllerTest extends APIControllerBaseTestCase
         ]);
     }
 
+    /**
+     * @return array<int, array{array<string>|false}>
+     */
+    public static function getInvalidMetaFieldNames(): array
+    {
+        return [
+            [['X']],
+            [false],
+        ];
+    }
+
+    /**
+     * @param array<string>|false $name
+     */
+    #[DataProvider('getInvalidMetaFieldNames')]
+    public function testUpdateInvoiceMetaFieldsThrowsExceptionOnInvalidName(array|false $name): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+
+        $this->assertExceptionForPatchAction($client, '/api/invoices/' . $id . '/custom-fields', [['name' => $name, 'value' => 'X']], [
+            'code' => Response::HTTP_BAD_REQUEST,
+            'message' => 'Bad Request'
+        ]);
+    }
+
     public function testUpdateInvoiceMetaFieldsThrowsExceptionOnMissingValue(): void
     {
         $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
@@ -317,6 +368,132 @@ class InvoiceControllerTest extends APIControllerBaseTestCase
             'code' => Response::HTTP_NOT_FOUND,
             'message' => 'Not Found'
         ]);
+    }
+
+    public function testUpdateInvoiceMetaFieldsValidatesConfiguredConstraints(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new InvoiceTestMetaFieldSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'metatestmock',
+                'value' => str_repeat('x', 201)
+            ],
+        ];
+        $this->request($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', [], (string) json_encode($data));
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['metatestmock']);
+    }
+
+    public function testUpdateInvoiceMetaFieldsRejectsUnsafeUrl(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new InvoiceTestUrlMetaFieldSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'homepage',
+                'value' => 'javascript:alert(1)'
+            ],
+        ];
+        $this->request($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', [], (string) json_encode($data));
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['homepage']);
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        /** @var Invoice $invoice */
+        $invoice = $em->getRepository(Invoice::class)->find($id);
+        self::assertNull($invoice->getMetaField('homepage'));
+    }
+
+    public function testUpdateInvoiceMetaFieldsRejectsNonScalarValue(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new InvoiceTestUrlMetaFieldSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'homepage',
+                'value' => ['https://www.kimai.org']
+            ],
+        ];
+        $this->request($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', [], (string) json_encode($data));
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['homepage']);
+    }
+
+    public function testUpdateInvoiceMetaFieldsAcceptsValidUrl(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new InvoiceTestUrlMetaFieldSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'homepage',
+                'value' => 'https://www.kimai.org'
+            ],
+        ];
+        $this->request($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', [], (string) json_encode($data));
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+
+        $em = $this->getEntityManager();
+        /** @var Invoice $invoice */
+        $invoice = $em->getRepository(Invoice::class)->find($id);
+        self::assertEquals('https://www.kimai.org', $invoice->getMetaField('homepage')?->getValue());
+    }
+
+    public function testUpdateInvoiceMetaFieldsStoresNothingIfOneFieldIsInvalid(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addSubscriber(new InvoiceTestMetaFieldSubscriberMock());
+        $dispatcher->addSubscriber(new InvoiceTestUrlMetaFieldSubscriberMock());
+
+        $data = [
+            [
+                'name' => 'metatestmock',
+                'value' => 'valid value'
+            ],
+            [
+                'name' => 'homepage',
+                'value' => 'javascript:alert(1)'
+            ],
+        ];
+        $this->request($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', [], (string) json_encode($data));
+
+        $response = $client->getResponse();
+        self::assertEquals(400, $response->getStatusCode());
+        $this->assertApiCallValidationError($response, ['homepage']);
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        /** @var Invoice $invoice */
+        $invoice = $em->getRepository(Invoice::class)->find($id);
+        self::assertNull($invoice->getMetaField('metatestmock'));
+        self::assertNull($invoice->getMetaField('homepage'));
     }
 
     public function testUpdateInvoiceMetaFields(): void
@@ -357,6 +534,216 @@ class InvoiceControllerTest extends APIControllerBaseTestCase
         $invoice = $em->getRepository(Invoice::class)->find($id);
         self::assertEquals('another,testing,bar', $invoice->getMetaField('metatestmock')?->getValue());
         self::assertEquals(13081978, $invoice->getMetaField('foobar')?->getValue());
+    }
+
+    // ------------------------------------- [PATCH] -------------------------------------
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function patchInvoice(HttpKernelBrowser $client, int $id, array $data): void
+    {
+        $this->request($client, '/api/invoices/' . $id, 'PATCH', [], (string) json_encode($data));
+    }
+
+    /**
+     * @return \ArrayObject<int, InvoiceStatusChangedEvent>
+     */
+    private function recordStatusChangedEvents(): \ArrayObject
+    {
+        /** @var \ArrayObject<int, InvoiceStatusChangedEvent> $events */
+        $events = new \ArrayObject();
+        /** @var EventDispatcher $dispatcher */
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addListener(InvoiceStatusChangedEvent::class, function (InvoiceStatusChangedEvent $event) use ($events): void {
+            $events[] = $event;
+        });
+
+        return $events;
+    }
+
+    public function testPatchIsSecure(): void
+    {
+        $this->assertUrlIsSecured('/api/invoices/1', 'PATCH');
+    }
+
+    public function testPatchNotFound(): void
+    {
+        $this->assertEntityNotFoundForPatch(User::ROLE_ADMIN, '/api/invoices/' . PHP_INT_MAX, ['status' => Invoice::STATUS_PAID]);
+    }
+
+    public function testPatchIsSecureForRole(): void
+    {
+        // a user without "view_invoice" and "create_invoice" permissions
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_USER);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_NEW])[0]->getId();
+        self::assertIsInt($id);
+
+        $this->patchInvoice($client, $id, ['status' => Invoice::STATUS_PAID]);
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $this->assertInvoiceStatus($id, Invoice::STATUS_NEW);
+    }
+
+    public function testPatchRespectsCustomerPermission(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $invoice = $this->importInvoiceFixtures(1, [Invoice::STATUS_NEW])[0];
+        $id = $invoice->getId();
+        self::assertIsInt($id);
+        $customer = $invoice->getCustomer();
+        self::assertInstanceOf(Customer::class, $customer);
+
+        // restrict the customer to a team, which the teamlead is not part of
+        $team = new Team('foo');
+        $team->addTeamlead($this->getUserByRole(User::ROLE_ADMIN));
+        $team->addCustomer($customer);
+
+        $em = $this->getEntityManager();
+        /** @var TeamRepository $repository */
+        $repository = $em->getRepository(Team::class);
+        $repository->saveTeam($team);
+
+        $this->patchInvoice($client, $id, ['status' => Invoice::STATUS_PAID]);
+        $this->assertApiResponseAccessDenied($client->getResponse());
+
+        $this->assertInvoiceStatus($id, Invoice::STATUS_NEW);
+    }
+
+    public function testPatchIsNotReachableWithPost(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1)[0]->getId();
+
+        $this->request($client, '/api/invoices/' . $id, 'POST', [], (string) json_encode(['status' => Invoice::STATUS_PAID]));
+        self::assertEquals(Response::HTTP_METHOD_NOT_ALLOWED, $client->getResponse()->getStatusCode());
+    }
+
+    public function testPatchWithInvalidStatus(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_NEW])[0]->getId();
+        self::assertIsInt($id);
+
+        $this->patchInvoice($client, $id, ['status' => 'foo']);
+        $this->assertApiCallValidationError($client->getResponse(), ['status']);
+
+        $this->assertInvoiceStatus($id, Invoice::STATUS_NEW);
+    }
+
+    public function testPatchWithInvalidPaymentDate(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_PENDING])[0]->getId();
+        self::assertIsInt($id);
+
+        foreach (['foo', '2026-13-01', '01.09.2026'] as $paymentDate) {
+            $this->patchInvoice($client, $id, ['status' => Invoice::STATUS_PAID, 'paymentDate' => $paymentDate]);
+            $this->assertApiCallValidationError($client->getResponse(), ['paymentDate']);
+        }
+
+        $this->assertInvoiceStatus($id, Invoice::STATUS_PENDING);
+    }
+
+    public function testPatchDoesNotAllowReadOnlyFields(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $invoice = $this->importInvoiceFixtures(1, [Invoice::STATUS_NEW])[0];
+        $id = $invoice->getId();
+        self::assertIsInt($id);
+        $number = $invoice->getInvoiceNumber();
+
+        $this->patchInvoice($client, $id, ['invoiceNumber' => 'foo-123', 'total' => 1.23]);
+        // custom-fields are handled by their own endpoint and are not part of this form
+        $this->assertApiCallValidationError($client->getResponse(), [], true, [], ['comment', 'status', 'paymentDate'], ['metaFields']);
+
+        $reloaded = $this->assertInvoiceStatus($id, Invoice::STATUS_NEW);
+        self::assertEquals($number, $reloaded->getInvoiceNumber());
+    }
+
+    public function testPatchComment(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_PENDING])[0]->getId();
+        self::assertIsInt($id);
+
+        $events = $this->recordStatusChangedEvents();
+
+        $this->patchInvoice($client, $id, ['comment' => 'Paid in two installments']);
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+        $content = $client->getResponse()->getContent();
+        self::assertIsString($content);
+        $result = json_decode($content, true);
+
+        self::assertIsArray($result);
+        self::assertApiResponseTypeStructure('Invoice', $result);
+        self::assertEquals('Paid in two installments', $result['comment']);
+        self::assertEquals(Invoice::STATUS_PENDING, $result['status']);
+
+        // partial update: the status was not sent and did not change
+        self::assertCount(0, $events);
+
+        $invoice = $this->assertInvoiceStatus($id, Invoice::STATUS_PENDING);
+        self::assertEquals('Paid in two installments', $invoice->getComment());
+    }
+
+    public function testPatchStatusAndPaymentDate(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_TEAMLEAD);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_PENDING])[0]->getId();
+        self::assertIsInt($id);
+
+        $events = $this->recordStatusChangedEvents();
+
+        $this->patchInvoice($client, $id, ['status' => Invoice::STATUS_PAID, 'paymentDate' => '2026-09-01']);
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+        $content = $client->getResponse()->getContent();
+        self::assertIsString($content);
+        $result = json_decode($content, true);
+
+        self::assertIsArray($result);
+        self::assertApiResponseTypeStructure('Invoice', $result);
+        self::assertEquals(Invoice::STATUS_PAID, $result['status']);
+        self::assertIsString($result['paymentDate']);
+        self::assertStringStartsWith('2026-09-01', $result['paymentDate']);
+
+        self::assertCount(1, $events);
+        $event = $events[0];
+        self::assertInstanceOf(InvoiceStatusChangedEvent::class, $event);
+        self::assertEquals($id, $event->getInvoice()->getId());
+        self::assertEquals(Invoice::STATUS_PENDING, $event->getStatusBefore());
+
+        $invoice = $this->assertInvoiceStatus($id, Invoice::STATUS_PAID);
+        self::assertEquals('2026-09-01', $invoice->getPaymentDate()?->format('Y-m-d'));
+    }
+
+    public function testPatchWithSameStatusDoesNotDispatchEvent(): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_ADMIN);
+        $id = $this->importInvoiceFixtures(1, [Invoice::STATUS_PAID])[0]->getId();
+        self::assertIsInt($id);
+
+        $events = $this->recordStatusChangedEvents();
+
+        $this->patchInvoice($client, $id, ['status' => Invoice::STATUS_PAID]);
+
+        self::assertTrue($client->getResponse()->isSuccessful());
+        self::assertCount(0, $events);
+
+        $this->assertInvoiceStatus($id, Invoice::STATUS_PAID);
+    }
+
+    private function assertInvoiceStatus(int $id, string $expected): Invoice
+    {
+        $em = $this->getEntityManager();
+        $em->clear();
+        $invoice = $em->getRepository(Invoice::class)->find($id);
+        self::assertInstanceOf(Invoice::class, $invoice);
+        self::assertEquals($expected, $invoice->getStatus());
+
+        return $invoice;
     }
 
     public function testDeleteIsSecure(): void
@@ -415,6 +802,57 @@ class InvoiceControllerTest extends APIControllerBaseTestCase
         $permissionService->saveRolePermission(
             (new RolePermission())->setRole($role)->setPermission('delete_invoice')->setAllowed(true)
         );
+    }
+
+    /**
+     * The invoice UI requires a full login, a remembered session must not bypass that via the API.
+     */
+    public function testRequiresFullAuthentication(): void
+    {
+        $client = $this->getClientWithRememberedSession(UserFixtures::USERNAME_SUPER_ADMIN);
+        $this->grantDeleteInvoicePermission();
+        $invoices = $this->importInvoiceFixtures(1);
+        $id = $invoices[0]->getId();
+        self::assertIsInt($id);
+
+        $this->assertRequiresFullAuthentication($client, '/api/invoices');
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/' . $id);
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/' . $id . '/download');
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/' . $id, 'PATCH', (string) json_encode(['comment' => 'foo']));
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/' . $id, 'DELETE');
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/' . $id . '/custom-fields', 'PATCH', (string) json_encode([['name' => 'foobar', 'value' => 'foo']]));
+
+        $templates = $this->importFixture(new InvoiceTemplateFixtures());
+        $templateId = $templates[0]->getId();
+        self::assertNotNull($templateId);
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/templates/' . $templateId, 'DELETE');
+
+        // the uploaded document is not deleted: the built-in document would be rejected anyway, but only after the authentication check
+        $this->assertRequiresFullAuthentication($client, '/api/invoices/documents/invoice', 'DELETE');
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        $invoice = $em->getRepository(Invoice::class)->find($id);
+        self::assertInstanceOf(Invoice::class, $invoice, 'the invoice must not be deleted');
+        self::assertNotEquals('foo', $invoice->getComment());
+        self::assertNull($invoice->getMetaField('foobar'));
+        self::assertNotNull($em->getRepository(InvoiceTemplate::class)->find($templateId), 'the template must not be deleted');
+    }
+
+    public function testDeleteWithFullSession(): void
+    {
+        $client = $this->getClientWithFullSession(UserFixtures::USERNAME_SUPER_ADMIN);
+        $this->grantDeleteInvoicePermission();
+        $invoices = $this->importInvoiceFixtures(1);
+        $id = $invoices[0]->getId();
+        self::assertIsInt($id);
+
+        $this->requestFromFrontend($client, '/api/invoices/' . $id, 'DELETE');
+        self::assertEquals(Response::HTTP_NO_CONTENT, $client->getResponse()->getStatusCode());
+
+        $em = $this->getEntityManager();
+        $em->clear();
+        self::assertNull($em->getRepository(Invoice::class)->find($id));
     }
 
     public function testDeleteTemplateIsSecure(): void

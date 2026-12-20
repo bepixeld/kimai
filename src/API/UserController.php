@@ -9,6 +9,7 @@
 
 namespace App\API;
 
+use App\API\Serializer\UserEntityExclusionStrategy;
 use App\Entity\AccessToken;
 use App\Entity\Role;
 use App\Entity\User;
@@ -22,6 +23,7 @@ use App\Repository\RoleRepository;
 use App\Repository\UserRepository;
 use App\User\UserService;
 use App\Utils\SearchTerm;
+use App\Validator\MetaFieldValidator;
 use FOS\RestBundle\Controller\Annotations as Rest;
 use FOS\RestBundle\Request\ParamFetcherInterface;
 use FOS\RestBundle\View\View;
@@ -47,13 +49,38 @@ final class UserController extends BaseApiController
 
     public function __construct(
         private readonly ViewHandlerInterface $viewHandler,
-        private readonly UserRepository $repository,
+        private readonly UserRepository $repository
     ) {
+    }
+
+    /**
+     * Embedded users (like the supervisor) are not prepared for the current viewer,
+     * so only the given users will be serialized including their detail fields.
+     *
+     * @param array<string> $groups
+     * @param iterable<User> $users the users which were prepared via PrepareUserEvent
+     */
+    private function renderUserView(View $view, array $groups, iterable $users): Response
+    {
+        $context = $view->getContext();
+        $context->setGroups($groups);
+        $context->addExclusionStrategy(new UserEntityExclusionStrategy($users));
+
+        return $this->viewHandler->handle($view);
+    }
+
+    /**
+     * Use only for users which were prepared via PrepareUserEvent.
+     */
+    private function renderEntity(User $user): Response
+    {
+        return $this->renderUserView(new View($user, Response::HTTP_OK), self::GROUPS_ENTITY, [$user]);
     }
 
     /**
      * Fetch users
      */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('view_user')]
     #[OA\Response(response: 200, description: 'Returns a collection of users. Required permission: view_user', content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: '#/components/schemas/UserCollection')))]
     #[Route(methods: ['GET'], path: '', name: 'get_users')]
@@ -62,24 +89,16 @@ final class UserController extends BaseApiController
     #[Rest\QueryParam(name: 'order', requirements: 'ASC|DESC', strict: true, nullable: true, description: 'The result order. Allowed values: ASC, DESC (default: ASC)')]
     #[Rest\QueryParam(name: 'term', description: 'Free search term', nullable: true)]
     #[Rest\QueryParam(name: 'full', requirements: '0|1|true|false', strict: true, nullable: true, description: 'Allows to fetch full objects including subresources. Allowed values: 0|1|false|true (default: false)')]
-    public function cgetAction(ParamFetcherInterface $paramFetcher): Response
+    #[Rest\QueryParam(name: 'page', requirements: '\d+', strict: true, nullable: true, description: 'The page to display (default: 1). Renders a 404 if not found. Without "page" or "size", all items are returned.')]
+    #[Rest\QueryParam(name: 'size', requirements: '\d+', strict: true, nullable: true, description: 'The amount of items for each page (default: 50, max: 500). Without "page" or "size", all items are returned.')]
+    public function cgetAction(ParamFetcherInterface $paramFetcher, EventDispatcherInterface $dispatcher): Response
     {
         $query = new UserQuery();
-        $query->setCurrentUser($this->getUser());
+        $this->prepareQuery($query, $paramFetcher);
 
         $visible = $paramFetcher->get('visible');
         if (is_numeric($visible)) {
             $query->setVisibility((int) $visible);
-        }
-
-        $order = $paramFetcher->get('order');
-        if (\is_string($order) && $order !== '') {
-            $query->setOrder($order);
-        }
-
-        $orderBy = $paramFetcher->get('orderBy');
-        if (\is_string($orderBy) && $orderBy !== '') {
-            $query->setOrderBy($orderBy);
         }
 
         $term = $paramFetcher->get('term');
@@ -87,16 +106,24 @@ final class UserController extends BaseApiController
             $query->setSearchTerm(new SearchTerm($term));
         }
 
-        $query->setIsApiCall(true);
-        $data = $this->repository->getUsersForQuery($query);
-        $view = new View($data, 200);
+        if ($this->isPaginatedRequest($paramFetcher)) {
+            $data = $this->repository->getPagerfantaForQuery($query);
+        } else {
+            $data = $this->repository->getUsersForQuery($query);
+        }
+        $view = new View($data, Response::HTTP_OK);
 
         $full = $paramFetcher->get('full');
         if ($full === '1' || $full === 'true') {
-            $view->getContext()->setGroups(self::GROUPS_COLLECTION_FULL);
-        } else {
-            $view->getContext()->setGroups(self::GROUPS_COLLECTION);
+            // we need to prepare the user preferences, which is done via an EventSubscriber
+            foreach ($data as $user) {
+                $dispatcher->dispatch(new PrepareUserEvent($user));
+            }
+
+            return $this->renderUserView($view, self::GROUPS_COLLECTION_FULL, $data);
         }
+
+        $view->getContext()->setGroups(self::GROUPS_COLLECTION);
 
         return $this->viewHandler->handle($view);
     }
@@ -114,10 +141,7 @@ final class UserController extends BaseApiController
         $event = new PrepareUserEvent($profile);
         $dispatcher->dispatch($event);
 
-        $view = new View($profile, 200);
-        $view->getContext()->setGroups(self::GROUPS_ENTITY);
-
-        return $this->viewHandler->handle($view);
+        return $this->renderEntity($profile);
     }
 
     /**
@@ -127,20 +151,19 @@ final class UserController extends BaseApiController
     #[Route(methods: ['GET'], path: '/me', name: 'me_user')]
     public function meAction(): Response
     {
-        $view = new View($this->getUser(), 200);
-        $view->getContext()->setGroups(self::GROUPS_ENTITY);
-
-        return $this->viewHandler->handle($view);
+        // the current user was already prepared, see UserProfileSubscriber
+        return $this->renderEntity($this->getUser());
     }
 
     /**
      * Create user
      */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('create_user')]
     #[OA\Post(description: 'Creates a new user and returns it afterwards', responses: [new OA\Response(response: 200, description: 'Returns the new created user', content: new OA\JsonContent(ref: '#/components/schemas/UserEntity'))])]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/UserCreateForm'))]
     #[Route(path: '', name: 'post_user', methods: ['POST'])]
-    public function postAction(Request $request, UserService $userService): Response
+    public function postAction(Request $request, UserService $userService, EventDispatcherInterface $dispatcher): Response
     {
         $user = $userService->createNewUser();
 
@@ -155,10 +178,9 @@ final class UserController extends BaseApiController
         if ($form->isValid()) {
             $user = $userService->saveNewUser($user);
 
-            $view = new View($user, 200);
-            $view->getContext()->setGroups(self::GROUPS_ENTITY);
+            $dispatcher->dispatch(new PrepareUserEvent($user));
 
-            return $this->viewHandler->handle($view);
+            return $this->renderEntity($user);
         }
 
         $view = new View($form);
@@ -170,19 +192,22 @@ final class UserController extends BaseApiController
     /**
      * Update an existing user
      */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('edit', 'profile')]
     #[OA\Patch(description: 'Update an existing user, you can pass all or just a subset of all attributes (passing roles will replace all existing ones)', responses: [new OA\Response(response: 200, description: 'Returns the updated user', content: new OA\JsonContent(ref: '#/components/schemas/UserEntity'))])]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/UserEditForm'))]
     #[OA\Parameter(name: 'id', in: 'path', description: 'User ID to update', required: true)]
     #[Route(methods: ['PATCH'], path: '/{id}', name: 'patch_user', requirements: ['id' => '\d+'])]
-    public function patchAction(Request $request, User $profile): Response
+    public function patchAction(Request $request, User $profile, EventDispatcherInterface $dispatcher): Response
     {
+        $dispatcher->dispatch(new PrepareUserEvent($profile));
+
         $form = $this->createForm(UserApiEditForm::class, $profile, [
             'include_roles' => $this->isGranted('roles', $profile),
             'include_active_flag' => ($profile->getId() !== $this->getUser()->getId()),
             'include_preferences' => $this->isGranted('preferences', $profile),
             'include_supervisor' => $this->isGranted('supervisor', $profile),
-            'include_password_reset' => $this->isGranted('password', $profile),
+            'include_password_reset' => $this->isGranted('roles', $profile),
         ]);
 
         $form->setData($profile);
@@ -197,15 +222,13 @@ final class UserController extends BaseApiController
 
         $this->repository->saveUser($profile);
 
-        $view = new View($profile, Response::HTTP_OK);
-        $view->getContext()->setGroups(self::GROUPS_ENTITY);
-
-        return $this->viewHandler->handle($view);
+        return $this->renderEntity($profile);
     }
 
     /**
      * Delete a user role
      */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('role_permissions')]
     #[OA\Delete(description: 'Deletes the role and removes it from every user owning it.', responses: [new OA\Response(response: 204, description: 'Empty')], x: ['internal' => true])]
     #[OA\Parameter(name: 'id', description: 'The role ID to delete', in: 'path', required: true)]
@@ -233,6 +256,7 @@ final class UserController extends BaseApiController
      *
      * This ONLY works if the given API token exists and belongs to the current user
      */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[OA\Delete(responses: [new OA\Response(response: 200, description: 'Success if the token could be deleted.')])]
     #[OA\Parameter(name: 'id', in: 'path', description: 'The API token ID to remove', required: true)]
     #[Route(methods: ['DELETE'], path: '/api-token/{id}', name: 'delete_api_token', requirements: ['id' => '\d+'])]
@@ -258,12 +282,12 @@ final class UserController extends BaseApiController
     /**
      * Update user preferences
      */
-    #[IsGranted('edit', 'profile')]
-    #[OA\Response(response: 200, description: 'Sets the value of a configured preference. You cannot create unknown or updated disabled preferences.', content: new OA\JsonContent(ref: '#/components/schemas/UserEntity'))]
+    #[IsGranted('preferences', 'profile')]
+    #[OA\Response(response: 200, description: 'Sets the value of a configured preference. You cannot create unknown or update disabled preferences.', content: new OA\JsonContent(ref: '#/components/schemas/UserEntity'))]
     #[OA\Parameter(name: 'id', description: 'User ID to set the custom-field value for', in: 'path', required: true)]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(type: 'array', items: new OA\Items(new Model(type: UserPreference::class))))]
     #[Route(path: '/{id}/preferences', requirements: ['id' => '\d+'], methods: ['PATCH'])]
-    public function updateUserPreference(User $profile, Request $request, EventDispatcherInterface $dispatcher, UserService $userService): Response
+    public function updateUserPreference(User $profile, Request $request, EventDispatcherInterface $dispatcher, UserService $userService, MetaFieldValidator $metaFieldValidator): Response
     {
         $event = new PrepareUserEvent($profile, false);
         $dispatcher->dispatch($event);
@@ -279,6 +303,10 @@ final class UserController extends BaseApiController
                 throw new BadRequestHttpException('Missing required parameter "name" or "value"');
             }
 
+            if (!\is_string($preference['name'])) {
+                throw new BadRequestHttpException('Invalid parameter "name", string expected');
+            }
+
             $name = $preference['name'];
             $value = $preference['value'];
 
@@ -286,11 +314,21 @@ final class UserController extends BaseApiController
                 throw $this->createNotFoundException(\sprintf('Unknown custom-field "%s" requested', $name));
             }
 
+            // the name is normalized and dots (.) are replaced with underscores (_)
+            // a string like ..pw_reset.. is normalized to __pw_reset__
+
+            if (str_starts_with($meta->getName(), '_')) {
+                throw $this->createAccessDeniedException('Cannot modify internal preference: ' . $name);
+            }
+
             if (!$meta->isEnabled()) {
                 throw $this->createAccessDeniedException('User tried to update preference: ' . $name);
             }
 
-            $meta->setValue($value);
+            $metaFieldValidator->validateUserPreference($profile, $meta, $value);
+            // like the form layer: the JSON decoder converts null to an empty string, which is
+            // not the same as "not configured" for preferences with a fallback like internal_rate
+            $meta->setValue($value === '' ? null : $value);
             $dirty = true;
         }
 
@@ -298,9 +336,6 @@ final class UserController extends BaseApiController
             $userService->saveUser($profile);
         }
 
-        $view = new View($profile, 200);
-        $view->getContext()->setGroups(self::GROUPS_ENTITY);
-
-        return $this->viewHandler->handle($view);
+        return $this->renderEntity($profile);
     }
 }

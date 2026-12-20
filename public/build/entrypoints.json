@@ -2,26 +2,26 @@
   "entrypoints": {
     "app": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/app.a0dd61fe.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/app.6ffca3eb.js"
       ],
       "css": [
-        "/build/app.d01a3f79.css"
+        "/build/app.b744426b.css"
       ]
     },
     "app-rtl": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/app-rtl.e9592443.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/app-rtl.6a040473.js"
       ],
       "css": [
-        "/build/app-rtl.f60f4d7f.css"
+        "/build/app-rtl.8da24461.css"
       ]
     },
     "export-pdf": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/export-pdf.369c3015.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/export-pdf.fd7099d1.js"
       ],
       "css": [
         "/build/export-pdf.d8a6c23b.css"
@@ -29,17 +29,17 @@
     },
     "invoice": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/invoice.1c8cc0b0.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/invoice.b26bd2f2.js"
       ],
       "css": [
-        "/build/invoice.2e747b39.css"
+        "/build/invoice.2839b6e5.css"
       ]
     },
     "invoice-pdf": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/invoice-pdf.18bc245a.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/invoice-pdf.850efec4.js"
       ],
       "css": [
         "/build/invoice-pdf.2b749265.css"
@@ -47,14 +47,14 @@
     },
     "chart": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/chart.411576b8.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/chart.6be6d20a.js"
       ]
     },
     "calendar": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/calendar.5a3f9b07.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/calendar.04e8b0f4.js"
       ],
       "css": [
         "/build/calendar.287b9d06.css"
@@ -62,8 +62,8 @@
     },
     "dashboard": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/dashboard.d3fbac5a.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/dashboard.c4a6c475.js"
       ],
       "css": [
         "/build/dashboard.b7129fa1.css"
@@ -71,8 +71,8 @@
     },
     "highlight": {
       "js": [
-        "/build/runtime.15feddb3.js",
-        "/build/highlight.6f6a5de2.js"
+        "/build/runtime.0cc2a440.js",
+        "/build/highlight.65fdccab.js"
       ],
       "css": [
         "/build/highlight.98bf3927.css"
@@ -80,23 +80,23 @@
     }
   },
   "integrity": {
-    "/build/runtime.15feddb3.js": "sha384-KauzWg4j+4aQewwcWiOeyGLOmmAH1W1MJP38bvt7RQKOQQzK9PilJaqqMYvheAWB",
-    "/build/app.a0dd61fe.js": "sha384-JC3qPmAlutY62/mgdTA84qxUh1v0kUbWGxCQ6ZuD4LwsoJtPWSWHn0BX30kqM7n/",
-    "/build/app.d01a3f79.css": "sha384-JKv1OF7Yml8DkmX396sk5qkzoFfMzNzs6pc/KbQF+kaNPy2oteaMghXjvHnl5Xnt",
-    "/build/app-rtl.e9592443.js": "sha384-LwAQwxrrr+J+j1TPICic+8jzixwMRIR+PkbjllqgPEkTCePoGR0bhb3wau0ai2ZC",
-    "/build/app-rtl.f60f4d7f.css": "sha384-au3VVyY+zJBAEQgar2ravAL3z0ML/xVv45c+yCfFdwZIijIeA1XGzNQ+7awV2InD",
-    "/build/export-pdf.369c3015.js": "sha384-aa34ZsmbJKkZTFiKLSo4fhZoMOq1xouBf5HChNcgxgCkZRwMG/w3hzehyyWmds3/",
+    "/build/runtime.0cc2a440.js": "sha384-zRb3aYpvIwXJjYPkGEyWthyJ5SdUzq9fJ5t4zbbILZyDh5kAsfLT5avsKaaSOqxV",
+    "/build/app.6ffca3eb.js": "sha384-4F4doqmVAr8BnkBq8huK5Wqb/4dJqCAExs4HXrq4AVouTRzVwb9eHwYdA4zlaJHd",
+    "/build/app.b744426b.css": "sha384-ei0KsoRVpVggWTpEJConzhJugJe4fEG8/52tf0Lu5u8p5DylrIzcwWv1n9tWOR/t",
+    "/build/app-rtl.6a040473.js": "sha384-n145S48oqq2CI5eNr9VsCl9U8bdncAD4pXO1tok8lhrJxRWH7+ZjmMCbGwtyGNCo",
+    "/build/app-rtl.8da24461.css": "sha384-w4fpya//baXCFfNSSkqnXiYJ4YpdtyGtT32223j3MW3+zQoioYeSjQsBDdfA7XwO",
+    "/build/export-pdf.fd7099d1.js": "sha384-HcM3mhnH9csBe/yFJ6ODZDZpXTva1uHtTBtKR+3aGuvIvDoXGf6sqb9l6YB59DSa",
     "/build/export-pdf.d8a6c23b.css": "sha384-ztepocHE4rnGE9eKZ4kL6jTKaePUyiwiB9TjJjstjpf/ckcKg1HedrEOOk/8ElJg",
-    "/build/invoice.1c8cc0b0.js": "sha384-Qay9HgGoZHzOqZueA8lY2jvFUy7TvkDOa1DxQYtWiugmekJim3LuU5DYk4wlGBfI",
-    "/build/invoice.2e747b39.css": "sha384-rmn9hcvrR+N7CvlFwodUaUaUU4LhlxraGcXlsfEZITUmfGHaRmNHIr5qPnhlkZDe",
-    "/build/invoice-pdf.18bc245a.js": "sha384-qxEedmZ2K0nCpr5favJio7pYv7H4+mwRyN4NhqFQMhyf685jFugUOeFaHUnJs/aF",
+    "/build/invoice.b26bd2f2.js": "sha384-0/vngsKPrmFWiiezv4bxTMWFMvyk401cVSVKUVZhKcfYxf7Hooc85ilbKwO7qXfa",
+    "/build/invoice.2839b6e5.css": "sha384-+9cCTnpvW2qixA1JFAZhZN6ODYgjNGwXVPHr0IRqCndxBzOUUyh7EyR0o/nha4RR",
+    "/build/invoice-pdf.850efec4.js": "sha384-/88NOWH3E/MOiGPoM9zB2u8YuUG/XCgGXmzdA756E+4ZHVAKoLp3hmvvIwsfFPQg",
     "/build/invoice-pdf.2b749265.css": "sha384-DXXgkz2WWnrWnfBnXX5fmfPQSPb98upMnWxYKwTGYS04EhrPIWfDCutB2unIrWh7",
-    "/build/chart.411576b8.js": "sha384-HKHT4IJnUo0cAC17/O9bATiMbEFBtbvPz9Jq3mZTkF6Ps0O4egx1Hsg/1aQq2DQr",
-    "/build/calendar.5a3f9b07.js": "sha384-Q3wYnzPD3o5fhfeEKEXUHyNwPSOQ3jlgKQnXWHKFuAVcgYPJR0P1mGEqnfeHFZhE",
+    "/build/chart.6be6d20a.js": "sha384-sx+/XizHXfUwzEDHjDcZ/tUAskiIho6dcjRPPgNXVngVY7dlUiblXxCT80kqykof",
+    "/build/calendar.04e8b0f4.js": "sha384-AgJY8p1epUassuggAOV3gh/SOa0wiAQjOBDWCk/kit23Ol8NxX2gq0wFek1tJj0O",
     "/build/calendar.287b9d06.css": "sha384-U1MhUddqhzynvw0SfqX+rVSrWakw85c2KAJgM+F3EtQ7b7rAJzBvakX0Apwy7Vu0",
-    "/build/dashboard.d3fbac5a.js": "sha384-FHW+kCgC639OhjZbN6lZwBQUsh1igLRRaURuz4zZBTDIAb7VyrAEEzAlwGyBgcVj",
+    "/build/dashboard.c4a6c475.js": "sha384-xA2gmwgwiHucO41lAEfUlH3nRVIv90yk1LFOgbSUJ+I0stXu26bhfMSnrzxaNTqi",
     "/build/dashboard.b7129fa1.css": "sha384-2nn5hLA+3YedgHYBpge62S8Losj8aoPwK9Zk9EvN1xEYatvOUQ7H3rIR2UUJAGOS",
-    "/build/highlight.6f6a5de2.js": "sha384-TxhIss+BPHmD9KRNSfEd0fraCc4nALNptmw3Izq2q1JuG4Sj7atMHJEh0cO73twL",
+    "/build/highlight.65fdccab.js": "sha384-2KKwHnlwSnYNfgZgUGKg/W6tmIAwWjSiS4XqN99za7ZYrf1vLUcKT4zvM9UPCHDG",
     "/build/highlight.98bf3927.css": "sha384-YgweSwDwN0dI4DEmh478xYVw/TewJYvCO1QTbWHpaHFDPuLrZvYMR0Tc+QfFxVPE"
   }
 }
